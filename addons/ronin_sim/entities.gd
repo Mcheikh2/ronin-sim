@@ -15,8 +15,9 @@ extends RefCounted
 ## despawning bumps the slot's generation, so stale ids are detected instead of silently aliasing a new
 ## entity. Freed slots are reused last-in first-out, which keeps id assignment deterministic.
 ##
-## Fetch columns once per system into typed locals: in GDScript that is about four times faster than
-## reading [code]table.column[i][/code] through a member each time (measured, see docs/BENCHMARKS.md).
+## Fetch columns once per system into typed locals: in GDScript that is about three times faster than
+## reading a column through an object member on every access, and about ten times faster than calling
+## [method vec2] (or another getter) on every access. Measured in docs/BENCHMARKS.md, section 9.
 
 enum Type { F32, F64, I32, I64, U8, VEC2 }
 

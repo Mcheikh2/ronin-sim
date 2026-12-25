@@ -43,7 +43,8 @@ var error_text: String = ""
 var format_version: int = 0
 var schema: int = 0
 var tick: int = 0
-## Checksum stored in the header (equal to the payload's when [member error] is OK).
+## Checksum stored in the header. When [member error] is OK it equals the checksum recomputed over the
+## first 28 header bytes and the payload.
 var checksum: int = 0
 ## Size of the whole buffer in bytes.
 var byte_size: int = 0

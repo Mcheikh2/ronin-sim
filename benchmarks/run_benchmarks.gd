@@ -1,8 +1,10 @@
 extends SceneTree
 ## Benchmark suite:
 ##   "$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd [-- --quick]
-## Prints a Markdown report, writes it to docs/benchmark-results.md and the raw numbers to
-## benchmarks/results/latest.json. Every number is measured in this run; nothing is estimated.
+## Prints a Markdown report. A full run writes it to docs/benchmark-results.md and the raw numbers to
+## benchmarks/results/latest.json; a quick run (smoke check, fewer sizes and repetitions) writes
+## benchmarks/results/quick.md and quick.json instead, so it never replaces the full results.
+## Every number is measured in the run itself; nothing is estimated.
 
 var _quick := false
 var _results: Dictionary = {}
@@ -14,6 +16,7 @@ func _initialize() -> void:
 	var started := Time.get_ticks_msec()
 	_header()
 	_bench_entities_vs_tick()
+	_bench_entity_table()
 	_bench_grid_maintenance()
 	_bench_grid_queries()
 	_bench_serialisation()
@@ -25,8 +28,12 @@ func _initialize() -> void:
 	_md.append("Total benchmark time: %.1f s." % (float(Time.get_ticks_msec() - started) / 1000.0))
 	var text := "\n".join(_md) + "\n"
 	print(text)
-	_write("res://docs/benchmark-results.md", text)
-	_write("res://benchmarks/results/latest.json", JSON.stringify(_results, "  ", false))
+	if _quick:
+		_write("res://benchmarks/results/quick.md", text)
+		_write("res://benchmarks/results/quick.json", JSON.stringify(_results, "  ", false))
+	else:
+		_write("res://docs/benchmark-results.md", text)
+		_write("res://benchmarks/results/latest.json", JSON.stringify(_results, "  ", false))
 	quit(0)
 
 
@@ -99,7 +106,71 @@ func _bench_entities_vs_tick() -> void:
 	_results["entities_vs_tick"] = rows
 
 
-# --- 2. grid maintenance: rebuild vs incremental --------------------------------------------------
+# --- 2. entity table operations --------------------------------------------------------------------
+
+@warning_ignore("integer_division")
+func _bench_entity_table() -> void:
+	var n := 20000 if _quick else 100000
+	var e := RoninEntities.new(64)
+	e.add_column(&"pos", RoninEntities.Type.VEC2)
+	e.add_column(&"vel", RoninEntities.Type.VEC2)
+	e.add_column(&"hp", RoninEntities.Type.F32, 100.0)
+	var ids := PackedInt64Array()
+	ids.resize(n)
+	var t0 := Time.get_ticks_usec()
+	for i in n:
+		ids[i] = e.spawn()
+	var t1 := Time.get_ticks_usec()
+	# Despawn half, in a shuffled order (Fisher-Yates with RoninRng).
+	var order := ids.duplicate()
+	var rng := RoninRng.new(11)
+	for i in range(n - 1, 0, -1):
+		var j := rng.next_int(i + 1)
+		var tmp := order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	var t2 := Time.get_ticks_usec()
+	for i in n / 2:
+		e.despawn(order[i])
+	var t3 := Time.get_ticks_usec()
+	var alive := 0
+	for i in n:
+		if e.is_alive(ids[i]):
+			alive += 1
+	var t4 := Time.get_ticks_usec()
+	for i in n / 2:
+		e.spawn()
+	var t5 := Time.get_ticks_usec()
+	var e2 := RoninEntities.new(64)
+	e2.add_column(&"pos", RoninEntities.Type.VEC2)
+	e2.add_column(&"vel", RoninEntities.Type.VEC2)
+	e2.add_column(&"hp", RoninEntities.Type.F32, 100.0)
+	var t6 := Time.get_ticks_usec()
+	e2.spawn_many(n)
+	var t7 := Time.get_ticks_usec()
+	var row := {
+		"entities": n, "columns": 3, "spawn_ns": float(t1 - t0) * 1000.0 / n,
+		"despawn_ns": float(t3 - t2) * 1000.0 / float(n / 2), "is_alive_ns": float(t4 - t3) * 1000.0 / n,
+		"respawn_from_free_list_ns": float(t5 - t4) * 1000.0 / float(n / 2), "spawn_many_ns": float(t7 - t6) * 1000.0 / n,
+		"alive_after_despawn": alive,
+	}
+	_results["entity_table"] = row
+	_md.append("")
+	_md.append("## 2. Entity table (%d entities, 3 columns: pos, vel, hp)" % n)
+	_md.append("")
+	_md.append("| operation | ns per entity |")
+	_md.append("|---|---:|")
+	_md.append("| spawn() one at a time, table growing from 64 | %.0f |" % row.spawn_ns)
+	_md.append("| despawn() half, shuffled order (swap-remove) | %.0f |" % row.despawn_ns)
+	_md.append("| is_alive() on every id, stale ones included | %.0f |" % row.is_alive_ns)
+	_md.append("| spawn() again, slots reused from the free list | %.0f |" % row.respawn_from_free_list_ns)
+	_md.append("| spawn_many(n) into a fresh table | %.0f |" % row.spawn_many_ns)
+	_md.append("")
+	_md.append("%d ids still alive after despawning half (expected %d)." % [alive, n - n / 2])
+	print("entity table done")
+
+
+# --- 3. grid maintenance: rebuild vs incremental --------------------------------------------------
 
 func _bench_grid_maintenance() -> void:
 	var bounds := Rect2(0, 0, 1200, 880)
@@ -107,9 +178,9 @@ func _bench_grid_maintenance() -> void:
 	if _quick:
 		sizes = [10000]
 	_md.append("")
-	_md.append("## 2. Grid maintenance: counting-sort rebuild against incremental linked update")
+	_md.append("## 3. Grid maintenance: counting-sort rebuild against incremental linked update")
 	_md.append("")
-	_md.append("Cell 16 units, world 1200 x 880. Each sample moves the points, then brings the grid up to date.")
+	_md.append("Cell 16 units, world 1200 x 880 (benchmark field, independent of the demo). Each sample moves the points, then brings the grid up to date.")
 	_md.append("`update_all` checks every point; `move()` only the points that moved (when the caller knows them).")
 	_md.append("")
 	_md.append("| points | movement per tick | cell changes | rebuild ms | linked update_all ms | linked move() on movers ms |")
@@ -179,7 +250,7 @@ func _bench_grid_maintenance() -> void:
 	_results["grid_maintenance"] = rows
 
 
-# --- 3. grid queries ----------------------------------------------------------------------------------
+# --- 4. grid queries ----------------------------------------------------------------------------------
 
 func _bench_grid_queries() -> void:
 	var n := 10000
@@ -198,7 +269,7 @@ func _bench_grid_queries() -> void:
 		centres.append(Vector2(rng.range_float(0, 1200), rng.range_float(0, 880)))
 	var queries := 500 if _quick else 2000
 	_md.append("")
-	_md.append("## 3. Query throughput (%d uniform points, cell 16)" % n)
+	_md.append("## 4. Query throughput (%d uniform points, cell 16)" % n)
 	_md.append("")
 	_md.append("| query | rebuild grid queries/s | linked grid queries/s | mean results | brute force queries/s |")
 	_md.append("|---|---:|---:|---:|---:|")
@@ -223,7 +294,7 @@ func _bench_grid_queries() -> void:
 			else:
 				linked.query_radius(centres[q], param, out)
 		var t2 := Time.get_ticks_usec()
-		# Brute force on a tenth of the queries (it is slow).
+		# Brute force on a twentieth of the queries (it is slow).
 		var brute_q := maxi(1, queries / 20)
 		for q in brute_q:
 			var cx := centres[q].x
@@ -250,14 +321,14 @@ func _bench_grid_queries() -> void:
 	_results["grid_queries"] = rows
 
 
-# --- 4. serialisation -------------------------------------------------------------------------------
+# --- 5. serialisation -------------------------------------------------------------------------------
 
 func _bench_serialisation() -> void:
 	var sizes: Array[int] = [10000, 40000]
 	if _quick:
 		sizes = [10000]
 	_md.append("")
-	_md.append("## 4. Serialisation (demo state: ids, pos, vel, gain, event queue, world)")
+	_md.append("## 5. Serialisation (demo state: ids, pos, vel, gain, event queue, world)")
 	_md.append("")
 	_md.append("| agents | snapshot bytes | save ms | parse + verify ms | restore ms | save MB/s |")
 	_md.append("|---:|---:|---:|---:|---:|---:|")
@@ -287,38 +358,65 @@ func _bench_serialisation() -> void:
 	_results["serialisation"] = rows
 
 
-# --- 5. RNG ------------------------------------------------------------------------------------------
+# --- 6. RNG ------------------------------------------------------------------------------------------
+
+## Median over [param reps] runs of [param fn], in ns per call of the n inside it.
+@warning_ignore("integer_division")
+func _ns_median(fn: Callable, n: int, reps: int) -> float:
+	var samples := PackedFloat64Array()
+	for r in reps:
+		var t0 := Time.get_ticks_usec()
+		fn.call()
+		samples.append(float(Time.get_ticks_usec() - t0) * 1000.0 / float(n))
+	samples.sort()
+	return samples[samples.size() / 2]
+
 
 func _bench_rng() -> void:
-	var n := 200000 if _quick else 1000000
+	var n := 100000 if _quick else 200000
+	var reps := 3 if _quick else 7
 	var rng := RoninRng.new(1)
 	var engine := RandomNumberGenerator.new()
-	var acc := 0
-	var t0 := Time.get_ticks_usec()
-	for i in n:
-		acc ^= rng.next_u32()
-	var t1 := Time.get_ticks_usec()
-	var accf := 0.0
-	for i in n:
-		accf += rng.next_float()
-	var t2 := Time.get_ticks_usec()
-	var buf := PackedFloat32Array()
-	rng.fill_floats(buf, 0, n, 0.0, 1.0)
-	var t3 := Time.get_ticks_usec()
-	for i in n:
-		acc ^= RoninRng.hash_u32(i, 7)
-	var t4 := Time.get_ticks_usec()
-	for i in n:
-		acc ^= engine.randi()
-	var t5 := Time.get_ticks_usec()
+	var sink := [0]
+	var f_u32 := func() -> void:
+		var acc := 0
+		for i in n:
+			acc ^= rng.next_u32()
+		sink[0] ^= acc
+	var f_float := func() -> void:
+		var acc := 0.0
+		for i in n:
+			acc += rng.next_float()
+		sink[0] ^= int(acc)
+	var f_fill := func() -> void:
+		var buf := PackedFloat32Array()
+		rng.fill_floats(buf, 0, n, 0.0, 1.0)
+		sink[0] ^= buf.size()
+	var f_hash := func() -> void:
+		var acc := 0
+		for i in n:
+			acc ^= RoninRng.hash_u32(i, 7)
+		sink[0] ^= acc
+	var f_engine := func() -> void:
+		var acc := 0
+		for i in n:
+			acc ^= engine.randi()
+		sink[0] ^= acc
+	var f_empty := func() -> void:
+		var acc := 0
+		for i in n:
+			acc ^= i
+		sink[0] ^= acc
 	var rows := {
-		"next_u32_ns": float(t1 - t0) * 1000.0 / n, "next_float_ns": float(t2 - t1) * 1000.0 / n,
-		"fill_floats_ns": float(t3 - t2) * 1000.0 / n, "hash_u32_ns": float(t4 - t3) * 1000.0 / n,
-		"engine_randi_ns": float(t5 - t4) * 1000.0 / n, "sink": acc + int(accf),
+		"draws_per_run": n, "runs": reps,
+		"next_u32_ns": _ns_median(f_u32, n, reps), "next_float_ns": _ns_median(f_float, n, reps),
+		"fill_floats_ns": _ns_median(f_fill, n, reps), "hash_u32_ns": _ns_median(f_hash, n, reps),
+		"engine_randi_ns": _ns_median(f_engine, n, reps), "empty_loop_ns": _ns_median(f_empty, n, reps),
 	}
+	rows["sink"] = sink[0]
 	_results["rng"] = rows
 	_md.append("")
-	_md.append("## 5. Random numbers (%d draws each)" % n)
+	_md.append("## 6. Random numbers (median of %d runs of %d draws; loop overhead included, shown on its own)" % [reps, n])
 	_md.append("")
 	_md.append("| operation | ns per number |")
 	_md.append("|---|---:|")
@@ -327,39 +425,62 @@ func _bench_rng() -> void:
 	_md.append("| RoninRng.fill_floats() (inlined loop) | %.1f |" % rows.fill_floats_ns)
 	_md.append("| RoninRng.hash_u32(i, 7) (stateless) | %.1f |" % rows.hash_u32_ns)
 	_md.append("| engine RandomNumberGenerator.randi() (C++) | %.1f |" % rows.engine_randi_ns)
+	_md.append("| empty loop `acc ^= i` (overhead of the loop itself) | %.1f |" % rows.empty_loop_ns)
 	print("rng done")
 
 
-# --- 6. events -------------------------------------------------------------------------------------
+# --- 7. events -------------------------------------------------------------------------------------
 
+@warning_ignore("integer_division")
 func _bench_events() -> void:
 	var n := 20000 if _quick else 100000
-	var q := RoninEventQueue.new()
+	var reps := 1 if _quick else 3
 	var rng := RoninRng.new(3)
 	var ticks := PackedInt64Array()
 	for i in n:
 		ticks.append(rng.range_int(0, 10000))
-	var t0 := Time.get_ticks_usec()
-	for i in n:
-		q.schedule(ticks[i], 1, i, i)
-	var t1 := Time.get_ticks_usec()
+	var schedule := PackedFloat64Array()
+	var pop := PackedFloat64Array()
+	var cancel := PackedFloat64Array()
 	var popped := 0
-	while q.pop_due(10000):
-		popped += 1
-	var t2 := Time.get_ticks_usec()
-	var rows := {"events": n, "schedule_ns": float(t1 - t0) * 1000.0 / n, "pop_ns": float(t2 - t1) * 1000.0 / n, "popped": popped}
+	for r in reps:
+		var q := RoninEventQueue.new()
+		var handles := PackedInt64Array()
+		handles.resize(n)
+		var t0 := Time.get_ticks_usec()
+		for i in n:
+			handles[i] = q.schedule(ticks[i], 1, i, i)
+		var t1 := Time.get_ticks_usec()
+		popped = 0
+		while q.pop_due(10000):
+			popped += 1
+		var t2 := Time.get_ticks_usec()
+		for i in n:
+			handles[i] = q.schedule(ticks[i], 1, i, i)
+		var t3 := Time.get_ticks_usec()
+		for i in range(0, n, 2):
+			q.cancel(handles[i])
+		var t4 := Time.get_ticks_usec()
+		schedule.append(float(t1 - t0) * 1000.0 / n)
+		pop.append(float(t2 - t1) * 1000.0 / n)
+		cancel.append(float(t4 - t3) * 1000.0 / float((n + 1) / 2))
+	schedule.sort()
+	pop.sort()
+	cancel.sort()
+	var rows := {"events": n, "runs": reps, "schedule_ns": schedule[reps / 2], "pop_ns": pop[reps / 2], "cancel_ns": cancel[reps / 2], "popped": popped}
 	_results["events"] = rows
 	_md.append("")
-	_md.append("## 6. Event queue (%d events at random ticks)" % n)
+	_md.append("## 7. Event queue (%d events at random ticks, median of %d runs)" % [n, reps])
 	_md.append("")
 	_md.append("| operation | ns per event |")
 	_md.append("|---|---:|")
 	_md.append("| schedule | %.0f |" % rows.schedule_ns)
-	_md.append("| pop_due (in order) | %.0f |" % rows.pop_ns)
+	_md.append("| pop_due (in order, heap of %d) | %.0f |" % [n, rows.pop_ns])
+	_md.append("| cancel (every second handle) | %.0f |" % rows.cancel_ns)
 	print("events done")
 
 
-# --- 7. replay -------------------------------------------------------------------------------------
+# --- 8. replay -------------------------------------------------------------------------------------
 
 func _bench_replay() -> void:
 	var agents := 2000
@@ -394,7 +515,7 @@ func _bench_replay() -> void:
 	}
 	_results["replay"] = rows
 	_md.append("")
-	_md.append("## 7. Replay (%d agents, %d ticks, per-tick checksums with 6 sections)" % [agents, ticks])
+	_md.append("## 8. Replay (%d agents, %d ticks, per-tick checksums with 6 sections)" % [agents, ticks])
 	_md.append("")
 	_md.append("| measure | value |")
 	_md.append("|---|---:|")
@@ -406,7 +527,13 @@ func _bench_replay() -> void:
 	print("replay done")
 
 
-# --- 8. column access styles ------------------------------------------------------------------------
+# --- 9. column access styles ------------------------------------------------------------------------
+
+## Holds columns as plain members, the way a hand-written simulation class often does.
+class ColumnHolder extends RefCounted:
+	var pos: PackedVector2Array
+	var vel: PackedVector2Array
+
 
 func _bench_column_access() -> void:
 	var n := 10000
@@ -415,6 +542,9 @@ func _bench_column_access() -> void:
 	e.add_column(&"pos", RoninEntities.Type.VEC2)
 	e.add_column(&"vel", RoninEntities.Type.VEC2)
 	e.spawn_many(n)
+	var holder := ColumnHolder.new()
+	holder.pos = e.vec2(&"pos")
+	holder.vel = e.vec2(&"vel")
 	var t0 := Time.get_ticks_usec()
 	for r in reps:
 		var pos := e.vec2(&"pos")
@@ -424,17 +554,24 @@ func _bench_column_access() -> void:
 	var t1 := Time.get_ticks_usec()
 	for r in reps:
 		for i in e.count:
-			e.vec2(&"pos")[i] += e.vec2(&"vel")[i] * 0.033
+			holder.pos[i] += holder.vel[i] * 0.033
 	var t2 := Time.get_ticks_usec()
-	var rows := {"typed_local_ns": float(t1 - t0) * 1000.0 / float(n * reps), "fetch_each_time_ns": float(t2 - t1) * 1000.0 / float(n * reps)}
+	for r in reps:
+		for i in e.count:
+			e.vec2(&"pos")[i] += e.vec2(&"vel")[i] * 0.033
+	var t3 := Time.get_ticks_usec()
+	var per := 1000.0 / float(n * reps)
+	var rows := {"typed_local_ns": float(t1 - t0) * per, "member_each_time_ns": float(t2 - t1) * per,
+		"fetch_each_time_ns": float(t3 - t2) * per}
 	_results["column_access"] = rows
 	_md.append("")
-	_md.append("## 8. Column access style (%d entities, `pos += vel * dt`)" % n)
+	_md.append("## 9. Column access style (%d entities, `pos += vel * dt`, %d passes)" % [n, reps])
 	_md.append("")
 	_md.append("| style | ns per entity |")
 	_md.append("|---|---:|")
 	_md.append("| column fetched once into a typed local | %.1f |" % rows.typed_local_ns)
-	_md.append("| column fetched through the table on every access | %.1f |" % rows.fetch_each_time_ns)
+	_md.append("| column read through an object member on every access | %.1f |" % rows.member_each_time_ns)
+	_md.append("| column fetched with `table.vec2()` on every access | %.1f |" % rows.fetch_each_time_ns)
 	print("column access done")
 
 

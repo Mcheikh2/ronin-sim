@@ -1,0 +1,65 @@
+# Screenshots
+
+Every image here is a capture of the real program. Nothing is drawn, mocked or edited. Captures 01 to 08 come
+from one windowed run of the demo. The capture tour (`demo/capture_tour.gd`) drives it through real input
+events, the same path a mouse and keyboard take, and saves each frame with RoninCapture
+(`addons/ronin_capture/ronin_capture.gd`). Images 09 to 11 are terminal captures of real commands, made with the
+studio's `termshot` tool. That tool runs the command and renders its actual output, exit code and capture time.
+
+All were made on 2026-12-25 with Godot 4.5.1 (official build) on Windows 11, and each PNG was opened and
+checked after capture.
+
+## Commands
+
+The demo captures (01 to 08) were made from the project folder with one command. It needs a window, and it
+quits by itself after the last shot:
+
+```sh
+source "$RONIN_ROOT/tools/env.sh"                   # sets $GODOT
+bash "$RONIN_ROOT/tools/mem-guard.sh" 3             # waits for 3 GB of free memory (shared machine)
+"$GODOT" --path . --resolution 1600x900 -- --ronin-shots="E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/docs/screenshots"
+```
+
+The terminal captures, run from the project folder:
+
+```sh
+# 09
+node "$RONIN_ROOT/tools/termshot.mjs" --out docs/screenshots/09-tests-termshot.png --cwd . \
+  --title "ronin-sim: headless test suite" --max-lines 80 \
+  -- '"$GODOT" --headless --path . -s res://tests/run_tests.gd'
+# 10
+node "$RONIN_ROOT/tools/termshot.mjs" --out docs/screenshots/10-replay-example-termshot.png --cwd . \
+  --title "ronin-sim: replay, desync and snapshot example" \
+  -- '"$GODOT" --headless --path . -s res://examples/replay_and_desync.gd'
+# 11
+node "$RONIN_ROOT/tools/termshot.mjs" --out docs/screenshots/11-benchmarks-quick-termshot.png --cwd . \
+  --title "ronin-sim: benchmark suite, quick mode" --max-lines 125 --width 1200 \
+  -- '"$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick'
+```
+
+Capture 11 was made at 08:42, just before quick mode got its own output files. That run still wrote over the
+full results, and full run D regenerated them two minutes later. The console output of the current script is
+the same. The quick run's numbers come from smaller sizes and fewer repetitions, so they are smoke numbers,
+not the reference results.
+
+## The images
+
+| File | What it shows |
+|---|---|
+| `01-swarm-10k.png` | The demo at tick 335 with 10,000 agents, drawn as motion streaks over the density contours. The HUD shows 4.64 ms per tick (grid rebuild 1.88, flow field 1.08, agents 1.25, state hash 0.40, GPU upload 0.14), 179 fps and 0.99x real time. |
+| `02-probe-knn.png` | The probe placed on the densest cell. The ring is the radius-90 query that pushes agents away. The lines join the probe to its 24 nearest agents from `query_knn`. |
+| `03-shock-events.png` | Two clicks, two shocks at tick 376. The first wave has fired, the expanding ring on the right. The second is still in the event queue: its dashed marker reads `SHOCK T-7`, and the HUD lists 2 queued events and 1 shock fired. |
+| `04-replay-match.png` | After F5 (snapshot at tick 376, 313 KB) and V, the 438-tick recording was re-simulated from its start snapshot in the background. Verdict: MATCH, 438 / 438 checksums equal, re-simulated in 2.01 s while the demo kept 1.00x real time. |
+| `05-desync-located.png` | X armed a 0.001 nudge of one agent's velocity at the middle of the recording, then V checked it. Verdict: DESYNC, first divergent tick 266, in `agents.vel`. |
+| `06-density-contours.png` | The agents hidden with D, leaving the heat layer: the smoothed density the agents steer by, on a log scale, with contour lines. |
+| `07-stress-40k.png` | 40,000 agents after pressing 4. 14.64 ms per tick (grid 7.23, agents 4.94, state hash 1.34), 136 fps, 0.98x real time. The probe is on the densest cell (1,370 agents within radius 90). |
+| `08-snapshot-restored.png` | F9 restored the tick-376 snapshot in 3.5 ms. The demo is back from 40,000 to 10,000 agents, and the replay recording restarted from the restored tick ("36 ticks from 376"). |
+| `09-tests-termshot.png` | The headless test suite: 63 passed, 0 failed, exit code 0. |
+| `10-replay-example-termshot.png` | `examples/replay_and_desync.gd`: a 300-tick recording verifies. A changed simulation is caught at tick 181 in `balls.vel`, damaged bytes are refused, and a snapshot continues identically (tick 200, `1e026c1a7383a088`). |
+| `11-benchmarks-quick-termshot.png` | A quick run of all nine benchmark sections in 2.1 s, exit code 0. |
+
+The HUD numbers in the demo captures are medians of the last 60 ticks on a machine shared with other jobs.
+The timed reference numbers are in [../BENCHMARKS.md](../BENCHMARKS.md).
+
+The tick on which the desync appears depends on when the tour pressed V, which varies a little between
+capture runs (an earlier run reported tick 270). Each run locates its own injected nudge exactly.

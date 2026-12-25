@@ -237,8 +237,8 @@ func hash_into(h: RoninStateHash, section_name: StringName) -> void:
 	h.add_i32(_free)
 
 
-# The heap compares (tick, priority, seq) inline: a GDScript method call per comparison made pops about
-# three times slower (measured, docs/BENCHMARKS.md). seq is unique, so two keys are never equal.
+# The heap compares (tick, priority, seq) inline: with a GDScript method call per comparison, pops were
+# about 2.5 times slower (before/after numbers in docs/BENCHMARKS.md). seq is unique: keys never tie.
 
 func _sift_up(i: int) -> void:
 	var heap := _heap

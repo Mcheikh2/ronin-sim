@@ -1,0 +1,255 @@
+{
+  "environment": {
+    "godot": "4.5.1-stable (official)",
+    "debug_build": true,
+    "cpu": "AMD Ryzen 9 7900X 12-Core Processor",
+    "threads": 24,
+    "os": "Windows 10.0.26300",
+    "date": "2026-12-25 08:44:03",
+    "quick": false
+  },
+  "entities_vs_tick": [
+    {
+      "agents": 1000,
+      "tick_median_ms": 1.4305,
+      "tick_p95_ms": 1.591,
+      "grid_ms": 0.267,
+      "field_ms": 1.041,
+      "agents_ms": 0.119,
+      "hash_ms": 0.062,
+      "ticks_per_second": 699.056274030059
+    },
+    {
+      "agents": 2500,
+      "tick_median_ms": 1.8465,
+      "tick_p95_ms": 1.99,
+      "grid_ms": 0.518,
+      "field_ms": 1.031,
+      "agents_ms": 0.295,
+      "hash_ms": 0.108,
+      "ticks_per_second": 541.565123206066
+    },
+    {
+      "agents": 5000,
+      "tick_median_ms": 2.594,
+      "tick_p95_ms": 2.81,
+      "grid_ms": 0.9485,
+      "field_ms": 1.0365,
+      "agents_ms": 0.594,
+      "hash_ms": 0.183,
+      "ticks_per_second": 385.50501156515
+    },
+    {
+      "agents": 10000,
+      "tick_median_ms": 4.0445,
+      "tick_p95_ms": 4.248,
+      "grid_ms": 1.788,
+      "field_ms": 1.041,
+      "agents_ms": 1.19,
+      "hash_ms": 0.326,
+      "ticks_per_second": 247.249350970454
+    },
+    {
+      "agents": 20000,
+      "tick_median_ms": 6.993,
+      "tick_p95_ms": 7.412,
+      "grid_ms": 3.522,
+      "field_ms": 1.052,
+      "agents_ms": 2.3965,
+      "hash_ms": 0.627,
+      "ticks_per_second": 143.000143000143
+    },
+    {
+      "agents": 40000,
+      "tick_median_ms": 13.445,
+      "tick_p95_ms": 19.917,
+      "grid_ms": 7.347,
+      "field_ms": 1.113,
+      "agents_ms": 4.925,
+      "hash_ms": 1.2935,
+      "ticks_per_second": 74.3770918557084
+    }
+  ],
+  "entity_table": {
+    "entities": 100000,
+    "columns": 3,
+    "spawn_ns": 490.9,
+    "despawn_ns": 1680.32,
+    "is_alive_ns": 456.96,
+    "respawn_from_free_list_ns": 407.28,
+    "spawn_many_ns": 458.36,
+    "alive_after_despawn": 50000
+  },
+  "grid_maintenance": [
+    {
+      "points": 10000,
+      "case": "all jitter +-1 unit",
+      "cell_changes_per_tick": 612,
+      "rebuild_ms": 2.906,
+      "update_all_ms": 2.254,
+      "move_movers_ms": 6.701
+    },
+    {
+      "points": 10000,
+      "case": "all jitter +-4 units",
+      "cell_changes_per_tick": 2344,
+      "rebuild_ms": 2.898,
+      "update_all_ms": 3.432,
+      "move_movers_ms": 7.902
+    },
+    {
+      "points": 10000,
+      "case": "10% teleport",
+      "cell_changes_per_tick": 954,
+      "rebuild_ms": 2.861,
+      "update_all_ms": 2.48,
+      "move_movers_ms": 1.327
+    },
+    {
+      "points": 10000,
+      "case": "1% teleport",
+      "cell_changes_per_tick": 99,
+      "rebuild_ms": 2.804,
+      "update_all_ms": 1.901,
+      "move_movers_ms": 0.162
+    },
+    {
+      "points": 10000,
+      "case": "100% teleport",
+      "cell_changes_per_tick": 6323,
+      "rebuild_ms": 2.814,
+      "update_all_ms": 5.888,
+      "move_movers_ms": 10.297
+    },
+    {
+      "points": 40000,
+      "case": "all jitter +-1 unit",
+      "cell_changes_per_tick": 2402,
+      "rebuild_ms": 10.93,
+      "update_all_ms": 8.874,
+      "move_movers_ms": 25.882
+    },
+    {
+      "points": 40000,
+      "case": "all jitter +-4 units",
+      "cell_changes_per_tick": 9236,
+      "rebuild_ms": 11.156,
+      "update_all_ms": 13.54,
+      "move_movers_ms": 31.569
+    },
+    {
+      "points": 40000,
+      "case": "10% teleport",
+      "cell_changes_per_tick": 3806,
+      "rebuild_ms": 10.902,
+      "update_all_ms": 9.766,
+      "move_movers_ms": 5.491
+    },
+    {
+      "points": 40000,
+      "case": "1% teleport",
+      "cell_changes_per_tick": 398,
+      "rebuild_ms": 11.053,
+      "update_all_ms": 7.393,
+      "move_movers_ms": 0.691
+    },
+    {
+      "points": 40000,
+      "case": "100% teleport",
+      "cell_changes_per_tick": 25302,
+      "rebuild_ms": 11.078,
+      "update_all_ms": 24.311,
+      "move_movers_ms": 43.598
+    }
+  ],
+  "grid_queries": [
+    {
+      "query": "radius 16",
+      "rebuild_grid_qps": 326797.385620915,
+      "linked_grid_qps": 247678.018575851,
+      "mean_results": 7.481,
+      "brute_force_qps": 1268.05391765258
+    },
+    {
+      "query": "radius 32",
+      "rebuild_grid_qps": 143051.283885273,
+      "linked_grid_qps": 111632.060727841,
+      "mean_results": 29.422,
+      "brute_force_qps": 1293.2762567412
+    },
+    {
+      "query": "radius 64",
+      "rebuild_grid_qps": 52323.1477605693,
+      "linked_grid_qps": 40567.1284558123,
+      "mean_results": 115.1305,
+      "brute_force_qps": 1289.67358361599
+    },
+    {
+      "query": "k-NN k=8",
+      "rebuild_grid_qps": 46727.8801897152,
+      "linked_grid_qps": 46640.7033418064,
+      "mean_results": 8.0,
+      "brute_force_qps": -1.0
+    },
+    {
+      "query": "k-NN k=32",
+      "rebuild_grid_qps": 14695.4010742338,
+      "linked_grid_qps": 14447.4222186906,
+      "mean_results": 32.0,
+      "brute_force_qps": -1.0
+    }
+  ],
+  "serialisation": [
+    {
+      "agents": 10000,
+      "bytes": 321008,
+      "save_ms": 0.911,
+      "parse_ms": 0.714,
+      "restore_ms": 3.355,
+      "save_mb_per_s": 352.36882546652,
+      "restored_checksum_equal": true
+    },
+    {
+      "agents": 40000,
+      "bytes": 1281008,
+      "save_ms": 3.472,
+      "parse_ms": 2.451,
+      "restore_ms": 12.936,
+      "save_mb_per_s": 368.953917050691,
+      "restored_checksum_equal": true
+    }
+  ],
+  "rng": {
+    "draws_per_run": 200000,
+    "runs": 7,
+    "next_u32_ns": 202.32,
+    "next_float_ns": 305.335,
+    "fill_floats_ns": 102.395,
+    "hash_u32_ns": 303.995,
+    "engine_randi_ns": 20.83,
+    "empty_loop_ns": 11.755,
+    "sink": 1559149199
+  },
+  "events": {
+    "events": 100000,
+    "runs": 3,
+    "schedule_ns": 893.81,
+    "pop_ns": 3786.58,
+    "cancel_ns": 376.66,
+    "popped": 100000
+  },
+  "replay": {
+    "agents": 2000,
+    "ticks": 300,
+    "record_ticks_per_s": 436.73398678443,
+    "verify_ticks_per_s": 444.19701025799,
+    "plain_ticks_per_s": 533.100190849868,
+    "verified": true,
+    "replay_bytes": 86450
+  },
+  "column_access": {
+    "typed_local_ns": 28.2425,
+    "member_each_time_ns": 96.6675,
+    "fetch_each_time_ns": 302.905
+  }
+}

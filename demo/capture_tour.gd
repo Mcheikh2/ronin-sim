@@ -13,6 +13,9 @@ var _main: Node2D
 
 func run(main: Node2D) -> void:
 	_main = main
+	# Motion events are merged per frame by default. Delivering each tour event on its own keeps a real
+	# mouse moving over the window from merging with them (the likely cause of one lost probe move).
+	Input.use_accumulated_input = false
 	var sim: SwarmSim = main.get("sim")
 	print("[tour] seed %d, %d agents" % [sim.seed_value, sim.agents.count])
 	await _wait_ticks(330)
@@ -21,8 +24,8 @@ func run(main: Node2D) -> void:
 
 	# Probe: radius query + 24 nearest neighbours around the densest cell.
 	var dense := _densest_point(sim, Vector2.ZERO)
-	_move(dense)
-	await _wait_ticks(20)
+	await _probe_to(dense)
+	await _wait_ticks(18)
 	await RoninCapture.shot("02-probe-knn")
 	_log("02")
 
@@ -64,8 +67,8 @@ func run(main: Node2D) -> void:
 	# Stress: 40 000 agents.
 	_key(KEY_4)
 	await _wait_ticks(150)
-	_move(_densest_point(sim, Vector2.ZERO))
-	await _wait_ticks(10)
+	await _probe_to(_densest_point(sim, Vector2.ZERO))
+	await _wait_ticks(8)
 	await RoninCapture.shot("07-stress-40k")
 	_log("07")
 
@@ -75,6 +78,17 @@ func run(main: Node2D) -> void:
 	await RoninCapture.shot("08-snapshot-restored")
 	_log("08")
 	RoninCapture.finish()
+
+
+## Move the probe with a mouse event and check that the simulation received it; resend if it did not.
+func _probe_to(world_pos: Vector2) -> void:
+	var sim: SwarmSim = _main.get("sim")
+	for attempt in 3:
+		_move(world_pos)
+		await _wait_ticks(2)
+		if sim.probe_on and sim.probe_pos.distance_to(world_pos) < 0.5:
+			return
+		print("[tour] probe move to %s not applied yet (attempt %d)" % [world_pos, attempt + 1])
 
 
 ## Let the simulation advance [param n] ticks (frames keep rendering meanwhile). Pushed input is

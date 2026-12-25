@@ -1,0 +1,106 @@
+# Continuous integration for Ronin Sim.
+#
+# This workflow was written for GitHub Actions but has NOT been run: the repository has no remote yet. The same
+# commands do run locally on Windows (see README.md); the Linux steps below are untested.
+#
+# Jobs:
+#   test         import the project, run the headless test suite, run the four headless examples
+#   determinism  compare the replay example's checksums with the values printed on the reference machine
+#                (Windows 11, x86-64, Godot 4.5.1). A failure here is a finding about cross-platform
+#                determinism, not necessarily a bug in a change, so the job does not block merging.
+#   benchmark    a quick benchmark run as a smoke check; its numbers are uploaded, never compared
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: "4.5.1"
+  GODOT_URL: "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip"
+  GODOT: "./godot/Godot_v4.5.1-stable_linux.x86_64"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        run: |
+          mkdir -p godot
+          curl -sSL --fail -o godot.zip "$GODOT_URL"
+          unzip -q godot.zip -d godot
+          chmod +x "$GODOT"
+          "$GODOT" --version
+
+      - name: Import the project (registers the Ronin* class names)
+        run: timeout 300 "$GODOT" --headless --path . --import
+
+      - name: Run the test suite
+        run: timeout 300 "$GODOT" --headless --path . -s res://tests/run_tests.gd
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: tests/last-run.txt
+
+      - name: Run the headless examples
+        run: |
+          set -euo pipefail
+          for e in fixed_tick_loop entities_and_grid replay_and_desync event_queue; do
+            echo "::group::$e"
+            timeout 120 "$GODOT" --headless --path . -s "res://examples/$e.gd"
+            echo "::endgroup::"
+          done
+          timeout 120 "$GODOT" --headless --path . --quit-after 90 res://examples/minimal/minimal.tscn
+
+  determinism:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        run: |
+          mkdir -p godot
+          curl -sSL --fail -o godot.zip "$GODOT_URL"
+          unzip -q godot.zip -d godot
+          chmod +x "$GODOT"
+      - name: Import
+        run: timeout 300 "$GODOT" --headless --path . --import
+      - name: Compare checksums with the reference machine
+        run: |
+          set -euo pipefail
+          out="$(timeout 120 "$GODOT" --headless --path . -s res://examples/replay_and_desync.gd)"
+          echo "$out"
+          echo "$out" | grep -q "expected 62a4f9d679bfc5bd, got 526ef748c4938d9a" || { echo "::warning::divergence checksums differ from the reference machine"; exit 1; }
+          echo "$out" | grep -q "(tick 200, 1e026c1a7383a088)" || { echo "::warning::tick-200 checksum differs from the reference machine"; exit 1; }
+
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        run: |
+          mkdir -p godot
+          curl -sSL --fail -o godot.zip "$GODOT_URL"
+          unzip -q godot.zip -d godot
+          chmod +x "$GODOT"
+      - name: Import
+        run: timeout 300 "$GODOT" --headless --path . --import
+      - name: Quick benchmark (smoke check; shared CI runners make the numbers noisy)
+        run: timeout 300 "$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick
+      - name: Upload the quick results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-quick
+          path: |
+            benchmarks/results/quick.md
+            benchmarks/results/quick.json

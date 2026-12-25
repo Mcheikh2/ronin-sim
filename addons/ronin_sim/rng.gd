@@ -109,7 +109,7 @@ func shuffle_i32(items: PackedInt32Array) -> void:
 
 
 ## Write [param count] uniform floats in [lo, hi) into [param out] starting at [param from]. The PCG step is
-## inlined, which is about twice as fast as calling [method range_float] in a loop.
+## inlined: roughly three times as fast as calling [method next_float] in a loop (docs/BENCHMARKS.md, section 6).
 func fill_floats(out: PackedFloat32Array, from: int, count: int, lo: float, hi: float) -> void:
 	if out.size() < from + count:
 		out.resize(from + count)

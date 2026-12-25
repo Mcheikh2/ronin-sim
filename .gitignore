@@ -9,3 +9,6 @@ Thumbs.db
 *.tmp
 # local scratch
 /scratch/
+# quick benchmark smoke output (rewritten by every --quick run; the reference results are committed)
+/benchmarks/results/quick.md
+/benchmarks/results/quick.json
