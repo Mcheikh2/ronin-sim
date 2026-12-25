@@ -147,6 +147,54 @@ func test_linked_grid_matches_rebuild_grid_through_movement() -> void:
 	check_eq(count_total, n, "linked cell counts stay consistent")
 
 
+func test_linked_grid_move_agrees_with_update_all() -> void:
+	# move() computes the cell inline (review, 2026-12-25); it must place every item exactly where
+	# cell_index() and update_all() do, including points outside the bounds, which clamp to the edge cells.
+	var n := 1200
+	var pts := _points(n, 21, 30.0)
+	var by_move := RoninLinkedGrid.new(BOUNDS, 16.0, n)
+	var by_update := RoninLinkedGrid.new(BOUNDS, 16.0, n)
+	for i in n:
+		by_move.insert(i, pts[i])
+	by_update.update_all(pts, n)
+	var rng := RoninRng.new(22)
+	var a := PackedInt32Array()
+	var b := PackedInt32Array()
+	var sound := true
+	var cells_ok := true
+	var answers_ok := true
+	var relinks := 0
+	for frame in 10:
+		for i in n:
+			if rng.range_int(0, 9) == 0: # about one in ten teleports, possibly far outside
+				pts[i] = Vector2(rng.range_float(-200, 600), rng.range_float(-200, 500))
+			else:
+				pts[i] += Vector2(rng.range_float(-9.0, 9.0), rng.range_float(-9.0, 9.0))
+			if by_move.move(i, pts[i]):
+				relinks += 1
+		relinks -= by_update.update_all(pts, n)
+		if not _linked_lists_are_sound(by_move):
+			sound = false # a corrupted list can be a cycle, and a query on it would never return
+			break
+		for i in n:
+			cells_ok = cells_ok and by_move._cell[i] == by_move.cell_index(pts[i]) and by_move._cell[i] == by_update._cell[i]
+		cells_ok = cells_ok and by_move.cell_counts() == by_update.cell_counts()
+		for q in 10:
+			var c := Vector2(rng.range_float(-30, 430), rng.range_float(-30, 330))
+			var r := rng.range_float(1.0, 60.0)
+			by_move.query_radius(c, r, a)
+			by_update.query_radius(c, r, b)
+			answers_ok = answers_ok and _sorted(a) == _sorted(b)
+			var k := rng.range_int(1, 25)
+			by_move.query_knn(c, k, a)
+			by_update.query_knn(c, k, b)
+			answers_ok = answers_ok and a == b
+	check(sound, "the cell lists stay sound after every frame")
+	check(cells_ok, "after every frame each item sits in the cell cell_index() and update_all() give it")
+	check(answers_ok, "radius and k-nearest answers equal those of the update_all grid")
+	check_eq(relinks, 0, "move() reports a cell change exactly when update_all() counts one")
+
+
 func test_linked_grid_insert_remove() -> void:
 	var g := RoninLinkedGrid.new(BOUNDS, 10.0)
 	g.insert(5, Vector2(15, 15))
