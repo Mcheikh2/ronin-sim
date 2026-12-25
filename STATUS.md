@@ -54,6 +54,14 @@ density contour overlay and a mono HUD. A scripted tour drove it through real in
   in `benchmarks/results/`. The review's runs E, F and G (clean exports, not written to the repository) are
   summarised in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#review-runs-2026-12-25).
 
+## Wave 2 (2026-12-25)
+
+* The README's commands read plain `godot`; CONTRIBUTING describes the workspace's isolation helper.
+* The one-thread import (D21) held on fresh clones: 0 of 12 first imports crashed, six of them with
+  a Godot home that held a copy of a used one.
+* A fresh clone of `99586ec` imported (exit 0, 4.6 s) and passed all 68 tests; the demo started
+  headless without errors.
+
 ## Not done or not checked
 
 * Only Windows 11 x86-64 with the official Godot 4.5.1 editor build was used. Linux, macOS, mobile, web,

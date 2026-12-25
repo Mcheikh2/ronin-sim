@@ -12,7 +12,7 @@
   "license": "MIT",
   "roles": ["Simulation engineer", "Game performance engineer", "Physics engineer", "Rendering engineer (demo)"],
   "status": "usable",
-  "status_note": "All eight required features are built and exercised. An independent review on 2026-12-25 reproduced the build, the tests (63 of 63 on 0.1.0), the examples, the benchmarks and all 11 captures from a clean export. It fixed five library defects: RoninLinkedGrid.move() on an absent item corrupted the grid so that the next query never returned; mistyped columns, gen-0 free slots and unknown event states were accepted on restore; one NaN or infinite frame time broke the clock; write_file deleted the old file before the rename. It also fixed an engine crash in about half of the clean headless imports (fonts imported on parallel threads; the project now imports on one thread). With 5 new regression tests: 68 passed, 0 failed. Checked only on Windows 11 with the official Godot 4.5.1 editor build. Determinism across machines and exported builds are untested (no export templates here). Version 0.1.0 plus the review fixes (CHANGELOG Unreleased), not yet used by a game.",
+  "status_note": "All eight required features are built and exercised. An independent review on 2026-12-25 reproduced the build, the tests (63 of 63 on 0.1.0), the examples, the benchmarks and all 11 captures from a clean export. It fixed five library defects: RoninLinkedGrid.move() on an absent item corrupted the grid so that the next query never returned; mistyped columns, gen-0 free slots and unknown event states were accepted on restore; one NaN or infinite frame time broke the clock; write_file deleted the old file before the rename. It also fixed an engine crash in about half of the clean headless imports (fonts imported on parallel threads; the project now imports on one thread). With 5 new regression tests: 68 passed, 0 failed. Checked only on Windows 11 with the official Godot 4.5.1 editor build. Determinism across machines and exported builds are untested (no export templates here). Version 0.1.0 plus the review fixes (CHANGELOG Unreleased), not yet used by a game. Wave 2 (2026-12-25): the one-thread import held on fresh clones (0 of 12 crashed, six with a used Godot home), the README's commands read plain godot, and a fresh clone imported and passed all 68 tests.",
   "working": [
     "fixed simulation ticks: RoninClock accumulator, catch-up cap, CPU budget, time scale, pause and interpolation alpha; frame times that are not positive and finite are ignored (8 tests; examples/fixed_tick_loop.gd; drives the demo and examples/minimal, which the review captured in a window)",
     "entity management: RoninEntities struct-of-arrays columns (F32, F64, I32, I64, U8, VEC2), generational ids, swap-remove despawn, LIFO free list, snapshot round trip that refuses inconsistent or mistyped data, and hashing (9 tests incl. thousands of random operations; examples/entities_and_grid.gd)",
@@ -57,14 +57,14 @@
     "Godot 4.5.x, standard build (no .NET); the library has no other dependency",
     "demo only: JetBrains Mono 2.305 (SIL OFL 1.1, bundled in demo/fonts) and the Compatibility renderer"
   ],
-  "install": "Copy addons/ronin_sim into your project's addons/ folder, then open the project once in the editor or run \"$GODOT\" --headless --path <your project> --import so the Ronin* class names are registered. There is no plugin to enable.",
-  "launch": "\"$GODOT\" --headless --path . --import (first run only), then \"$GODOT\" --path .",
-  "test_command": "\"$GODOT\" --headless --path . -s res://tests/run_tests.gd",
+  "install": "Copy addons/ronin_sim into your project's addons/ folder, then open the project once in the editor or run godot --headless --path <your project> --import so the Ronin* class names are registered. There is no plugin to enable.",
+  "launch": "godot --headless --path . --import (first run only), then godot --path .",
+  "test_command": "godot --headless --path . --import && godot --headless --path . -s res://tests/run_tests.gd",
   "build": {
     "ran": true,
     "ok": true,
-    "command": "\"$GODOT\" --headless --path . --import",
-    "artifact": null,
+    "command": "git archive --format=zip -o ../../builds/ronin-sim/ronin-sim-addon.zip HEAD addons/ronin_sim and git archive --format=zip --prefix=ronin-sim/ -o ../../builds/ronin-sim/ronin-sim-source.zip HEAD (archives of the final commit; an addon has no build step and no export was attempted, as export templates are not installed; see builds/ronin-sim/BUILD.txt)",
+    "artifact": "builds/ronin-sim/ronin-sim-addon.zip (also ronin-sim-source.zip)",
     "date": "2026-12-25"
   },
   "tests": {
@@ -72,7 +72,7 @@
     "passed": 68,
     "failed": 0,
     "skipped": 0,
-    "command": "\"$GODOT\" --headless --path . -s res://tests/run_tests.gd",
+    "command": "godot --headless --path . --import && godot --headless --path . -s res://tests/run_tests.gd",
     "log": "tests/last-run.txt",
     "date": "2026-12-25"
   },

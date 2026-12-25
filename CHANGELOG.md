@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed (wave 2, 2026-12-25)
+
+* README: plain `godot` commands instead of the build machine's `"$GODOT"`.
+
+### Added (wave 2, 2026-12-25)
+
+* `tests/import_trials.sh` (fresh-clone import trials: 0 of 12 crashed on the committed one-thread
+  import), `.gitignore` entries for `.godot-home/` and `.wave2/`, and a CONTRIBUTING section on the
+  workspace's isolation helper.
+
 Fixes from the independent review of 2026-12-25 (see [VERIFICATION.md](VERIFICATION.md)).
 
 ### Fixed

@@ -250,3 +250,81 @@ Every Godot process the review started ended by itself or was stopped by its own
 exited by itself, and the minimal window was stopped with `Stop-Process -Id 50612`. Two headless runs that hung
 were ended by their `timeout`: the first probe and the first mutant test run. One background shell task, a
 failed attempt to patch a scratch file through Python, was stopped. No Godot process was running at the end.
+
+## Wave 2 fixes (2026-12-25)
+
+Fix agent, wave 2 (roles: Godot engineer, build engineer). Starting commit `fcf6099`; the changes are
+commit `99586ec`, and this record is the commit after it.
+
+### What changed
+
+- README: the user commands read plain `godot` (the Godot 4.5.1 executable) instead of the build
+  machine's `"$GODOT"`; the import stays the first step. The manifest's install, launch and test
+  commands likewise.
+- `.gitignore`: `.godot-home/` (the workspace's isolation helper keeps Godot's settings, caches and
+  `user://` there) and `/.wave2/` (scratch of the import trials).
+- `tests/import_trials.sh` (new): repeats the first headless import on fresh clones, each with a new
+  Godot home of its own, and reports crashes and incomplete imports. CONTRIBUTING: a section on the
+  isolation helper and the trials script.
+
+The project already imported on one thread (the review's fix, D21). Wave 2 checked that fix on fresh
+clones as committed.
+
+### The first-import crash, measured
+
+Each run: `git clone` of the repository at `fcf6099` into `.wave2/import-trials/<condition>/<NN>/clone`; a
+new Godot home (APPDATA, LOCALAPPDATA and the XDG folders pointed into the run's own folder, so no
+editor settings or caches carry over); the clone's `project.godot` as committed; then `"$GODOT" --headless --path . --import` with a 300 s limit. "Used home": the new home
+is first filled with a copy of a home after one import (Godot's `editor_settings-4.5.tres`,
+`debug.keystore` and the 3,033,680-byte `editor_doc_cache-4.5.res`), which stands for a machine where
+Godot has run before; the wave-1 reviews tied the crash to that cache. Six runs per condition, run
+by `tests/import_trials.sh` from one batch that took the six projects of this kind in turn, one run of
+each condition at a time (2026-12-25, 12:06 to 12:24 UTC).
+
+| Condition | Runs | Crashed | Import incomplete | Seconds, mean (range) |
+|---|---|---|---|---|
+| as committed (one thread), empty home | 6 | 0 | 0 | 4.6 (4.2 to 5.1) |
+| as committed (one thread), used home | 6 | **0** | 0 | 3.7 (3.4 to 4.2) |
+
+Across the eight wave-1 projects: Startup Wars and Agent Arena ran 12 imports per condition, the
+other six 6; in the five projects that imported on Godot's default threads, 14 of 42 threaded imports
+with a used home crashed (5, 5, 1, 1 and 2) and none of the 42 with an empty home; none of the 120
+one-thread imports in all eight projects crashed. The one-thread setting cost no measurable time.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `bash tests/import_trials.sh 1 <condition>/<NN> --rev=fcf6099 [--seed-home=<used home>]`, 12 runs | the table above |
+| fresh clone of `99586ec`, empty Godot home: `bash "$GODOT_ISO" --headless --path . --import` | exit 0, 4.6 s, no error lines |
+| the same clone: `bash "$GODOT_ISO" --headless --path . -s res://tests/run_tests.gd` | **68 passed, 0 failed, 0 skipped**, exit 0 |
+| the same clone: `bash "$GODOT_ISO" --headless --path . --quit-after 600` (the demo, headless) | exit 0, no error lines |
+| working copy: `bash "$GODOT_ISO" --headless --path . -s res://tests/run_tests.gd` (writes `tests/last-run.txt`) | **68 passed, 0 failed, 0 skipped in 2,422 ms**, exit 0 |
+
+`$GODOT_ISO` is the workspace's isolation helper (see CONTRIBUTING); with plain `godot` these are the
+README's commands. The trials script printed Godot's version with `"$GODOT" --version` before it pointed `APPDATA` and
+`LOCALAPPDATA` at a run's own home; a check with both pointed at empty folders showed that
+`--version` writes nothing there, and the script now runs that call with a home of its own too.
+
+### Release folder
+
+`builds/ronin-sim/` did not exist. It now holds two archives of the final commit:
+`ronin-sim-addon.zip` (the `addons/ronin_sim/` folder, to unzip into a project's root) and
+`ronin-sim-source.zip` (the whole repository), with LICENSE and THIRD_PARTY_NOTICES.md beside them,
+`SHA256SUMS.txt` and `BUILD.txt`. No export: templates are not installed.
+
+### Still open
+
+- The open issues above are unchanged; determinism across machines is still the main one.
+
+### Processes
+
+The import trials ran Godot itself, headless and one at a time, with `APPDATA`, `LOCALAPPDATA` and
+the XDG folders pointed into each run's own folder under `.wave2/import-trials/` (what the isolation
+helper does, with a new home for every run); each batch also printed the version with
+`"$GODOT" --version`, which writes nothing (see above). The trials script now makes every call through
+the helper when `$GODOT_ISO` is set. Every other Godot process of these fixes ran through the
+isolation helper, headless or in a window, one at a time. The batches were background shell jobs that ended by
+themselves; none was left running. One stray call of `python` (the Windows Store stub, which waits for
+input) hung in a background task and was stopped by its task id. No process this agent did not start
+was touched.

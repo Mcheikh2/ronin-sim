@@ -247,3 +247,24 @@ These were made by the independent reviewer, not by the builder. The evidence is
 * **Why:** on Windows the engine's rename replaced an existing file (checked on 4.5.1), so deleting first only
   opened a moment with no snapshot on disk. On Linux and macOS the engine uses `rename()`, which replaces the
   target in one step. That was not tested here.
+
+## Wave 2 (2026-12-25)
+
+### D27. Users read plain `godot`; contributors on the build machine use the isolation helper
+
+* The README and the manifest show plain `godot` commands, the import first. `"$GODOT"` is a variable
+  of the build machine's workspace, meaningless to anyone else.
+* CONTRIBUTING describes the workspace's `tools/godot-iso.sh`, which keeps Godot's settings, caches and
+  `user://` in `.godot-home/` (ignored by git), and `tests/import_trials.sh`.
+
+### D28. The one-thread import stays (D21, checked again)
+
+* 12 fresh-clone imports as committed, six with a Godot home that held a copy of a used one: none
+  crashed. Across the eight wave-1 projects, 14 of 42 threaded imports with a used home crashed and
+  none of 120 one-thread imports.
+
+### D29. The release folder holds the addon and the source as archives
+
+* No export templates, so no export; an addon is used from source anyway. `builds/ronin-sim/` has
+  `ronin-sim-addon.zip` (the `addons/ronin_sim/` folder) and `ronin-sim-source.zip` (`git archive` of
+  the final commit), with LICENSE, THIRD_PARTY_NOTICES.md, `SHA256SUMS.txt` and `BUILD.txt`.
