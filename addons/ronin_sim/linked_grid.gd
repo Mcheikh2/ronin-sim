@@ -52,9 +52,12 @@ func contains(item: int) -> bool:
 	return item >= 0 and item < _cell.size() and _cell[item] >= 0
 
 
-## Add an item at [param p]. Re-inserting a present item moves it instead.
+## Add an item at [param p]. Re-inserting a present item moves it instead. Negative items are refused
+## with an error.
 func insert(item: int, p: Vector2) -> void:
-	assert(item >= 0, "RoninLinkedGrid: negative item")
+	if item < 0:
+		push_error("RoninLinkedGrid: negative item %d" % item)
+		return
 	if item >= _cell.size():
 		_reserve(maxi(item + 1, _cell.size() * 2))
 	if _cell[item] >= 0:
@@ -73,8 +76,17 @@ func remove(item: int) -> void:
 	item_count -= 1
 
 
-## Update an item's position; returns true when it changed cell.
+## Update an item's position; returns true when it changed cell. An item that is not in the grid (never
+## inserted, or removed) is inserted and true is returned, as [method update_all] does.
 func move(item: int, p: Vector2) -> bool:
+	# Unlinking an absent item would follow its stale (or zero) links and corrupt a cell list, even into a
+	# cycle that makes the next query loop forever, so absent items take the insert path.
+	if item < 0 or item >= _cell.size() or _cell[item] < 0:
+		if item < 0:
+			push_error("RoninLinkedGrid: negative item %d" % item)
+			return false
+		insert(item, p)
+		return true
 	_pos[item] = p
 	var c := cell_index(p)
 	if c == _cell[item]:

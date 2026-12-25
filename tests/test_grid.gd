@@ -164,3 +164,45 @@ func test_linked_grid_insert_remove() -> void:
 	check_eq(g.nearest(Vector2(201, 201)), 2, "nearest after moves")
 	g.remove(42)
 	check_eq(g.item_count, 2, "removing an absent item is a no-op")
+
+
+## Walk every cell list of a linked grid with a step limit (a corrupted list can be a cycle, which would make
+## a query loop forever). True when every list ends, holds only items of its own cell, matches its cell count,
+## and the lists together hold item_count items.
+func _linked_lists_are_sound(g: RoninLinkedGrid) -> bool:
+	var total := 0
+	var counts := g.cell_counts()
+	for c in g.cols * g.rows:
+		var it: int = g._head[c]
+		var steps := 0
+		while it >= 0:
+			if steps > g.item_count or g._cell[it] != c:
+				return false
+			steps += 1
+			it = g._next[it]
+		if steps != counts[c]:
+			return false
+		total += steps
+	return total == g.item_count
+
+
+func test_linked_grid_move_of_absent_item_inserts_it() -> void:
+	# Regression found in review (2026-12-25): move() on an item that was never inserted, or was removed,
+	# unlinked it through stale or zero links. That turned a cell list into a cycle, and the next query on
+	# that cell never returned.
+	var g := RoninLinkedGrid.new(BOUNDS, 10.0, 8)
+	g.insert(0, Vector2(395, 295)) # the last cell
+	g.insert(1, Vector2(5, 5))
+	check(g.move(3, Vector2(50, 50)), "move() of a never-inserted item inserts it and reports a cell change")
+	g.insert(4, Vector2(6, 6))
+	g.remove(4)
+	check(g.move(4, Vector2(200, 150)), "move() of a removed item inserts it again")
+	check(g.move(9, Vector2(120, 80)), "move() past the reserved items grows the grid and inserts")
+	check_eq(g.item_count, 5, "item_count counts every inserted item")
+	var sound := _linked_lists_are_sound(g)
+	check(sound, "every cell list ends, holds only its own items and matches the cell counts")
+	if sound: # a query on a corrupted grid could hang, so only query a sound one
+		var out := PackedInt32Array()
+		g.query_rect(BOUNDS, out)
+		check_eq(_sorted(out), PackedInt32Array([0, 1, 3, 4, 9]), "a whole-field query finds exactly the inserted items")
+		check_eq(g.nearest(Vector2(52, 52)), 3, "the moved-in item is found where it was put")
