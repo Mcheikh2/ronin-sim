@@ -1,0 +1,20 @@
+Wave-2 import trials of this repository, 2026-12-25: one line per run of tests/import_trials.sh
+(start time of its batch entry, label, commit, threads setting, seed home, then the script's own line).
+threads=as-is: project.godot as committed at that commit; threads=off: use_multiple_threads=false set
+in the clone. Seed home 'a copy of a used home': editor_settings-4.5.tres, keystores/debug.keystore and
+editor_doc_cache-4.5.res from a Godot home after one import. See VERIFICATION.md, "Wave 2 fixes".
+
+2026-12-25 12:08:40 UTC  empty-one-thread/1  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 4.6 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:08:47 UTC  warm-one-thread/1  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 3.8 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:11:32 UTC  empty-one-thread/2  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 4.4 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:11:40 UTC  warm-one-thread/2  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 3.7 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:14:19 UTC  empty-one-thread/3  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 4.2 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:14:26 UTC  warm-one-thread/3  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 3.5 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:17:09 UTC  empty-one-thread/4  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 4.5 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:17:17 UTC  warm-one-thread/4  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 3.4 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:20:11 UTC  empty-one-thread/5  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 5.1 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:20:19 UTC  warm-one-thread/5  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 4.2 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:23:11 UTC  empty-one-thread/6  fcf6099  threads=as-is  seed: none  |  run 01 exit 0 4.6 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+2026-12-25 12:23:19 UTC  warm-one-thread/6  fcf6099  threads=as-is  seed: a copy of a used home  |  run 01 exit 0 3.5 s crash no import complete yes (sources 3, without .import 0, products 3/3, .tmp left 0, class cache yes, uid cache yes)
+
+12 runs, 0 crashed, 0 left the import incomplete.
