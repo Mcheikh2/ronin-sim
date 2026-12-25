@@ -1,0 +1,166 @@
+extends "res://tests/test_suite.gd"
+## Both grids against brute force on random points, including points outside the bounds and exact ties.
+
+const BOUNDS := Rect2(0, 0, 400, 300)
+
+
+func _points(n: int, seed_in: int, spill: float) -> PackedVector2Array:
+	var rng := RoninRng.new(seed_in)
+	var pts := PackedVector2Array()
+	pts.resize(n)
+	for i in n:
+		pts[i] = Vector2(rng.range_float(-spill, BOUNDS.size.x + spill), rng.range_float(-spill, BOUNDS.size.y + spill))
+	return pts
+
+
+func _brute_radius(pts: PackedVector2Array, n: int, c: Vector2, r: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in n:
+		var dx := pts[i].x - c.x
+		var dy := pts[i].y - c.y
+		if dx * dx + dy * dy <= r * r:
+			out.append(i)
+	return out
+
+
+func _brute_knn(pts: PackedVector2Array, n: int, c: Vector2, k: int) -> PackedInt32Array:
+	var pairs: Array = []
+	for i in n:
+		var dx := pts[i].x - c.x
+		var dy := pts[i].y - c.y
+		pairs.append([dx * dx + dy * dy, i])
+	pairs.sort()
+	var out := PackedInt32Array()
+	for j in mini(k, pairs.size()):
+		out.append(pairs[j][1])
+	return out
+
+
+func _sorted(a: PackedInt32Array) -> PackedInt32Array:
+	var s := a.duplicate()
+	s.sort()
+	return s
+
+
+func test_rebuild_grid_radius_matches_brute_force() -> void:
+	var pts := _points(3000, 11, 40.0)
+	var grid := RoninGrid.new(BOUNDS, 16.0)
+	grid.rebuild(pts, pts.size())
+	var rng := RoninRng.new(5)
+	var out := PackedInt32Array()
+	var all_ok := true
+	for q in 200:
+		var c := Vector2(rng.range_float(-60, 460), rng.range_float(-60, 360))
+		var r := rng.range_float(0.0, 70.0)
+		grid.query_radius(c, r, out)
+		var want := _brute_radius(pts, pts.size(), c, r)
+		all_ok = all_ok and _sorted(out) == want and grid.count_radius(c, r) == want.size()
+	check(all_ok, "200 random radius queries equal brute force (points spill 40 units outside)")
+
+
+func test_rebuild_grid_knn_matches_brute_force_with_ties() -> void:
+	var pts := _points(2000, 12, 30.0)
+	# Exact ties: four points at the same distance from (200, 150), plus duplicates.
+	pts.append_array(PackedVector2Array([Vector2(210, 150), Vector2(190, 150), Vector2(200, 160), Vector2(200, 140), Vector2(210, 150)]))
+	var grid := RoninGrid.new(BOUNDS, 16.0)
+	grid.rebuild(pts, pts.size())
+	var out := PackedInt32Array()
+	var d2 := PackedFloat64Array()
+	var rng := RoninRng.new(6)
+	var all_ok := true
+	for q in 150:
+		var c := Vector2(rng.range_float(-50, 450), rng.range_float(-50, 350))
+		var k := rng.range_int(1, 40)
+		grid.query_knn(c, k, out, d2)
+		all_ok = all_ok and out == _brute_knn(pts, pts.size(), c, k)
+	check(all_ok, "150 random k-NN queries equal brute force, order included")
+	grid.query_knn(Vector2(200, 150), 5, out, d2)
+	check_eq(out, _brute_knn(pts, pts.size(), Vector2(200, 150), 5), "ties broken by lower index")
+	check_eq(grid.nearest(Vector2(210, 150)), pts.size() - 5, "nearest picks the lower index of duplicates")
+
+
+func test_knn_respects_max_radius() -> void:
+	var pts := PackedVector2Array([Vector2(10, 10), Vector2(50, 10), Vector2(300, 200)])
+	var grid := RoninGrid.new(BOUNDS, 16.0)
+	grid.rebuild(pts, 3)
+	var out := PackedInt32Array()
+	check_eq(grid.query_knn(Vector2(12, 10), 3, out, PackedFloat64Array(), 45.0), 2, "only two within 45 units")
+	check_eq(grid.nearest(Vector2(300, 10), 20.0), -1, "nothing within 20 units")
+
+
+func test_rect_query_matches_brute_force() -> void:
+	var pts := _points(1500, 13, 20.0)
+	var grid := RoninGrid.new(BOUNDS, 25.0)
+	grid.rebuild(pts, pts.size())
+	var rect := Rect2(37.5, 80.0, 120.0, 61.0)
+	var out := PackedInt32Array()
+	grid.query_rect(rect, out)
+	var want := PackedInt32Array()
+	for i in pts.size():
+		var p := pts[i]
+		if p.x >= rect.position.x and p.x <= rect.end.x and p.y >= rect.position.y and p.y <= rect.end.y:
+			want.append(i)
+	check_eq(_sorted(out), want, "rect query equals brute force")
+
+
+func test_cell_counts_sum_to_point_count() -> void:
+	var pts := _points(999, 14, 10.0)
+	var grid := RoninGrid.new(BOUNDS, 20.0)
+	grid.rebuild(pts, 900)
+	var total := 0
+	for c in grid.cell_counts():
+		total += c
+	check_eq(total, 900, "counts cover exactly the first n points")
+	check_eq(grid.cell_start()[grid.cols * grid.rows], 900, "prefix sums end at n")
+
+
+func test_linked_grid_matches_rebuild_grid_through_movement() -> void:
+	var n := 1500
+	var pts := _points(n, 15, 25.0)
+	var linked := RoninLinkedGrid.new(BOUNDS, 16.0, n)
+	var rebuilt := RoninGrid.new(BOUNDS, 16.0)
+	var rng := RoninRng.new(16)
+	var a := PackedInt32Array()
+	var b := PackedInt32Array()
+	var all_ok := true
+	var moved_total := 0
+	for frame in 12:
+		for i in n:
+			pts[i] += Vector2(rng.range_float(-9.0, 9.0), rng.range_float(-9.0, 9.0))
+		moved_total += linked.update_all(pts, n)
+		rebuilt.rebuild(pts, n)
+		for q in 20:
+			var c := Vector2(rng.range_float(-30, 430), rng.range_float(-30, 330))
+			var r := rng.range_float(1.0, 60.0)
+			linked.query_radius(c, r, a)
+			rebuilt.query_radius(c, r, b)
+			all_ok = all_ok and _sorted(a) == _sorted(b)
+			var k := rng.range_int(1, 25)
+			linked.query_knn(c, k, a)
+			rebuilt.query_knn(c, k, b)
+			all_ok = all_ok and a == b
+	check(all_ok, "linked grid answers like the rebuild grid over 12 frames of movement")
+	check(moved_total > 0 and moved_total < 12 * n, "only some items changed cell (%d of %d moves)" % [moved_total, 12 * n])
+	var count_total := 0
+	for c in linked.cell_counts():
+		count_total += c
+	check_eq(count_total, n, "linked cell counts stay consistent")
+
+
+func test_linked_grid_insert_remove() -> void:
+	var g := RoninLinkedGrid.new(BOUNDS, 10.0)
+	g.insert(5, Vector2(15, 15))
+	g.insert(9, Vector2(16, 14))
+	g.insert(2, Vector2(200, 200))
+	check_eq(g.item_count, 3, "three items")
+	var out := PackedInt32Array()
+	g.query_radius(Vector2(15, 15), 3.0, out)
+	check_eq(_sorted(out), PackedInt32Array([5, 9]), "both near items found")
+	g.remove(5)
+	g.query_radius(Vector2(15, 15), 3.0, out)
+	check_eq(out, PackedInt32Array([9]), "removed item gone")
+	check(g.move(9, Vector2(205, 199)), "move across cells reports a relink")
+	check(not g.move(9, Vector2(205.5, 199.5)), "move inside a cell does not relink")
+	check_eq(g.nearest(Vector2(201, 201)), 2, "nearest after moves")
+	g.remove(42)
+	check_eq(g.item_count, 2, "removing an absent item is a no-op")

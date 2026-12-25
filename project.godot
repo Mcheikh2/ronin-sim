@@ -1,0 +1,30 @@
+; Engine configuration file.
+; Ronin Sim demo project: the addon lives in addons/ronin_sim, the demo in demo/.
+
+config_version=5
+
+[application]
+
+config/name="Ronin Sim"
+config/description="Deterministic simulation toolkit for Godot 4.5: fixed ticks, SoA entities, spatial grid, PCG32, snapshots, events, replay."
+run/main_scene="res://demo/main.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+RoninCapture="*res://addons/ronin_capture/ronin_capture.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.051, 0.051, 0.047, 1)
+2d/snap/snap_2d_transforms_to_pixel=false

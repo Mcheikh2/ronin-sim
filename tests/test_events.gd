@@ -1,0 +1,104 @@
+extends "res://tests/test_suite.gd"
+
+
+func _drain(q: RoninEventQueue, now: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	while q.pop_due(now):
+		out.append(q.a)
+	return out
+
+
+func test_order_is_tick_then_priority_then_insertion() -> void:
+	var q := RoninEventQueue.new()
+	q.schedule(5, 0, 0, 1)
+	q.schedule(3, 0, 0, 2)
+	q.schedule(5, 0, 0, 3, 0.0, -1)
+	q.schedule(5, 0, 0, 4)
+	q.schedule(3, 0, 0, 5)
+	check_eq(q.size(), 5, "five pending")
+	check_eq(_drain(q, 2), PackedInt64Array(), "nothing due before tick 3")
+	check_eq(_drain(q, 5), PackedInt64Array([2, 5, 3, 1, 4]), "tick asc, priority asc, then first-scheduled first")
+	check(q.is_empty(), "drained")
+
+
+func test_payload_fields_and_handles() -> void:
+	var q := RoninEventQueue.new()
+	var h := q.schedule(10, 7, 123456789012, -42, 2.5, 3)
+	check(q.pop_due(10), "due at its tick")
+	check_eq([q.tick, q.kind, q.target, q.a, q.b, q.priority, q.handle], [10, 7, 123456789012, -42, 2.5, 3, h], "fields")
+	check(not q.cancel(h), "a handle of an event that ran cannot cancel")
+
+
+func test_cancel_skips_event_and_stale_handles_do_nothing() -> void:
+	var q := RoninEventQueue.new()
+	var a := q.schedule(1, 0, 0, 1)
+	var b := q.schedule(1, 0, 0, 2)
+	check(q.cancel(a), "cancel pending")
+	check(not q.cancel(a), "cancel twice fails")
+	check_eq(q.size(), 1, "one pending")
+	check_eq(_drain(q, 1), PackedInt64Array([2]), "cancelled event never pops")
+	var c := q.schedule(2, 0, 0, 3) # reuses a freed slot
+	check(not q.cancel(a), "stale handle cannot cancel the event now in its slot")
+	check(not q.cancel(b), "handle of a popped event is stale too")
+	check(q.cancel(c), "the new handle works")
+
+
+func test_events_scheduled_during_drain_for_same_tick_run_after() -> void:
+	var q := RoninEventQueue.new()
+	q.schedule(4, 0, 0, 1)
+	q.schedule(4, 0, 0, 2)
+	var seen := PackedInt64Array()
+	var chained := [false]
+	q.process_due(4, func(ev: RoninEventQueue) -> void:
+		seen.append(ev.a)
+		if not chained[0]:
+			chained[0] = true
+			ev.schedule(4, 0, 0, 99)
+			ev.schedule(5, 0, 0, 100))
+	check_eq(seen, PackedInt64Array([1, 2, 99]), "same-tick event added during the drain runs after the queued ones")
+	check_eq(q.peek_tick(), 5, "the tick-5 event waits")
+
+
+func test_matches_reference_sort_on_random_schedule() -> void:
+	var rng := RoninRng.new(8)
+	var q := RoninEventQueue.new()
+	var model: Array = []
+	for i in 2000:
+		var t := rng.range_int(0, 50)
+		var p := rng.range_int(-2, 2)
+		q.schedule(t, 0, 0, i, 0.0, p)
+		model.append([t, p, i])
+	model.sort()
+	var want := PackedInt64Array()
+	for m in model:
+		want.append(m[2])
+	check_eq(_drain(q, 1000), want, "2000 random events pop in (tick, priority, insertion) order")
+
+
+func test_snapshot_round_trip_preserves_order_and_handles() -> void:
+	var rng := RoninRng.new(9)
+	var q := RoninEventQueue.new()
+	var handles: Array[int] = []
+	for i in 300:
+		handles.append(q.schedule(rng.range_int(0, 40), rng.range_int(0, 3), i, i, float(i) * 0.5, rng.range_int(0, 2)))
+	for i in range(0, 300, 7):
+		q.cancel(handles[i])
+	_drain(q, 10)
+	var w := RoninSnapshotWriter.new()
+	q.write_to(w, "ev.")
+	var q2 := RoninEventQueue.new()
+	check_eq(q2.read_from(RoninSnapshot.from_bytes(w.finish()), "ev."), OK, "restore")
+	var h1 := RoninStateHash.new()
+	q.hash_into(h1, &"ev")
+	var h2 := RoninStateHash.new()
+	q2.hash_into(h2, &"ev")
+	check_eq(h1.digest(), h2.digest(), "restored queue hashes the same")
+	var live_handle := -1
+	for i in range(299, -1, -1):
+		if i % 7 != 0 and q.cancel(handles[i]):
+			live_handle = handles[i]
+			break
+	check(live_handle != -1 and q2.cancel(live_handle), "a handle taken before the save cancels in the restored queue")
+	q.schedule(20, 1, 0, 777)
+	q2.schedule(20, 1, 0, 777)
+	check_eq(_drain(q, 100), _drain(q2, 100), "both queues pop the same sequence")
