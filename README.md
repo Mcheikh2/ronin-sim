@@ -69,7 +69,7 @@ frame. The last image is a terminal capture of the test run. See
 ## Install
 
 1. Copy the folder `addons/ronin_sim/` into your project's `addons/` folder. That folder is the whole library.
-2. Open the project in the editor once, or run `"$GODOT" --headless --path <your project> --import`. Godot then
+2. Open the project in the editor once, or run `godot --headless --path <your project> --import`. Godot then
    registers the `class_name` of each script. Until that happens, scripts started with `-s` report
    `RoninClock` and the other names as unknown.
 
@@ -78,16 +78,16 @@ with a `class_name`, and the library has no editor features.
 
 ## Run the demo, tests, examples and benchmarks
 
-All commands run from the repository root. `$GODOT` is the Godot 4.5.1 executable. On Windows, the `_console`
+All commands run from the repository root. `godot` is the Godot 4.5.1 executable. On Windows, the `_console`
 build prints to the terminal.
 
 ```sh
-"$GODOT" --headless --path . --import                       # first run only: builds .godot/ and the class cache
-"$GODOT" --path .                                           # the swarm study demo (window, 1600x900)
-"$GODOT" --headless --path . -s res://tests/run_tests.gd    # 68 tests; exit code 1 if any fails
-"$GODOT" --headless --path . -s res://examples/replay_and_desync.gd
-"$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd             # full run, 14 to 20 s here
-"$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick  # smoke run, a few seconds
+godot --headless --path . --import                       # first run only: builds .godot/ and the class cache
+godot --path .                                           # the swarm study demo (window, 1600x900)
+godot --headless --path . -s res://tests/run_tests.gd    # all tests; exit code 1 if any fails
+godot --headless --path . -s res://examples/replay_and_desync.gd
+godot --headless --path . -s res://benchmarks/run_benchmarks.gd             # full run, 14 to 20 s here
+godot --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick  # smoke run, a few seconds
 ```
 
 The test runner writes its report to `tests/last-run.txt`. A full benchmark run writes
