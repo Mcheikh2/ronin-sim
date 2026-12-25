@@ -42,7 +42,7 @@ func _process(delta: float) -> void:
 | Method | Returns | Description |
 |---|---|---|
 | `_init(rate: int = 30, max_steps: int = 4)` | | Create a clock. |
-| `consume(delta: float)` | `int` | Accumulate `delta` seconds and return how many ticks are due, capped at `max_steps_per_frame`. You run them yourself. Excess whole ticks are dropped. |
+| `consume(delta: float)` | `int` | Accumulate `delta` seconds and return how many ticks are due, capped at `max_steps_per_frame`. You run them yourself. Excess whole ticks are dropped. A frame time that is not positive and finite once multiplied by `time_scale` (NaN, an infinity, a negative) is ignored. |
 | `advance(delta: float, step: Callable)` | `int` | Accumulate, then call `step` (no arguments) once per due tick. It stops early when `budget_usec` is spent and drops the ticks it did not run. Returns the ticks run. |
 | `reset()` | | Clear the accumulator and the statistics. |
 | `ticks_to_seconds(ticks: int)` | `float` | Simulated seconds in `ticks`. |
@@ -92,7 +92,7 @@ agents.despawn(id)                      # the last entity moves into the hole
 | `reserve(n: int)` | | Make room for `n` entities without growing again. |
 | `clear()` | | Remove every entity. Generations keep counting, so old ids stay stale. |
 | `write_to(w: RoninSnapshotWriter, prefix: String)` | | Save ids, slots, generations, the free list and every column under `prefix`. |
-| `read_from(snap: RoninSnapshot, prefix: String)` | `Error` | Restore a table written by `write_to`. Columns must already be declared with the same types. Columns in place are refilled, so held references stay valid. Inconsistent data returns an error. |
+| `read_from(snap: RoninSnapshot, prefix: String)` | `Error` | Restore a table written by `write_to`. Columns must already be declared with the same types. Columns in place are refilled, so held references stay valid. Inconsistent data, or a column stored with another type, returns `ERR_INVALID_DATA` and leaves the table untouched. |
 | `hash_into(h: RoninStateHash, prefix: String)` | | Hash ids and every column, one section each (`prefix + "ids"`, `prefix + column`). |
 
 ---
@@ -148,9 +148,9 @@ while the item lives, so use `RoninEntities.slot_of(id)`.
 | `_init(bounds: Rect2, cell: float, initial_items: int = 0)` | | Create the grid. |
 | `cell_index(p)` | `int` | |
 | `contains(item: int)` | `bool` | |
-| `insert(item: int, p: Vector2)` | | Add an item. Inserting a present item moves it. |
+| `insert(item: int, p: Vector2)` | | Add an item. Inserting a present item moves it. A negative item is refused with an error. |
 | `remove(item: int)` | | |
-| `move(item: int, p: Vector2)` | `bool` | Update a position. Returns true when the item changed cell. |
+| `move(item: int, p: Vector2)` | `bool` | Update a position. Returns true when the item changed cell. An item that is not in the grid (never inserted, or removed) is inserted, and true is returned. |
 | `update_all(points: PackedVector2Array, n: int)` | `int` | Move items `0..n-1` to `points[0..n-1]`, inserting missing ones. Returns how many changed cell. |
 | `query_radius`, `count_radius`, `query_rect`, `query_knn`, `nearest` | | As in `RoninGrid`. Radius results come in cell order, most recently inserted first within a cell. k-nearest results are sorted exactly as `RoninGrid` sorts them. |
 | `cell_counts()` | `PackedInt32Array` | Items per cell. Live. |
@@ -179,11 +179,11 @@ The tests pin both.
 | `next_int(bound: int)` | `int` | Uniform in [0, bound) without modulo bias (rejection). `bound` in [1, 2^32]. |
 | `range_int(lo, hi)` | `int` | Uniform in [lo, hi], both inclusive. |
 | `next_float()` | `float` | Uniform in [0, 1) from 32 bits. The values are exactly representable, so they are identical everywhere. |
-| `range_float(lo, hi)` | `float` | Uniform in [lo, hi). |
+| `range_float(lo, hi)` | `float` | Uniform in [lo, hi). Rounding can still give exactly `hi` when the result is stored as a 32-bit float (a `Vector2`, a `PackedFloat32Array`) or when `lo` is large next to the span. |
 | `chance(p)` | `bool` | True with probability `p`. |
 | `shuffle(items: Array)` | | Fisher-Yates in place. |
 | `shuffle_i32(items: PackedInt32Array)` | | The same for a packed array. |
-| `fill_floats(out: PackedFloat32Array, from: int, count: int, lo: float, hi: float)` | | Write `count` uniform floats. The PCG step is inlined, which makes it about three times as fast as calling `next_float()` in a loop (2.7 to 3.2 times over four benchmark runs). |
+| `fill_floats(out: PackedFloat32Array, from: int, count: int, lo: float, hi: float)` | | Write `count` uniform floats. The PCG step is inlined, which makes it about three times as fast as calling `next_float()` in a loop (2.7 to 3.2 times over four benchmark runs). The values are stored as 32-bit floats, so one can round up to exactly `hi`: for [0, 1), about 1 draw in 2^25. |
 | `derive(stream_id: int)` | `RoninRng` | Another stream of the same seed. It does not depend on how much was drawn from this one. |
 | `derive_named(stream_name: String)` | `RoninRng` | `derive` keyed by FNV-1a of the UTF-8 name. |
 | `get_state()` / `set_state(saved: PackedInt64Array)` | | `[state, inc, seed, stream]`, for snapshots. |
@@ -267,7 +267,7 @@ pos = snap.get_vec2(&"pos")
 | `get_f32`, `get_f64`, `get_i32`, `get_i64`, `get_bytes`, `get_vec2` `(name)` | packed array | Typed copies. Empty when the section is absent. |
 | `diff(a, b)` (static) | `Array[Dictionary]` | One entry per difference: `{section, kind: "changed" / "missing" / "added" / "type", first_index, a_count, b_count}`. |
 | `type_name(type)` (static) | `String` | |
-| `write_file(path, bytes)` (static) | `Error` | Write through a temporary file and a rename, so a failed write never leaves half a file in place of the old one. |
+| `write_file(path, bytes)` (static) | `Error` | Write a temporary file, then rename it over the old one, so a failed write never leaves half a file in place of the old one. The rename replaced an existing file on Windows (checked on 4.5.1). Only if a rename refuses to overwrite is the old file deleted first. |
 | `read_file(path)` (static) | `PackedByteArray` | Whole file; empty on failure. |
 
 ---
@@ -298,7 +298,7 @@ while events.pop_due(tick):
 | `process_due(now, handler: Callable, limit = 1000000)` | `int` | Pop every due event and call `handler` with the queue for each. `limit` stops runaway handlers that keep scheduling for the same tick. |
 | `peek_tick()` | `int` | Tick of the earliest pending event, or -1. |
 | `size()`, `is_empty()`, `clear()` | | Pending count excludes cancelled events. |
-| `write_to(w, prefix)` / `read_from(snap, prefix) -> Error` | | Save and restore everything, including the insertion counter and slot generations, so order and handles survive. |
+| `write_to(w, prefix)` / `read_from(snap, prefix) -> Error` | | Save and restore everything, including the insertion counter and slot generations, so order and handles survive. Inconsistent data, such as an unknown slot state, returns `ERR_INVALID_DATA`. |
 | `hash_into(h: RoninStateHash, section_name: StringName)` | | Hash the whole queue as one section. |
 
 ---

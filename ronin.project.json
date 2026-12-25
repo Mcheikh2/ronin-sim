@@ -12,15 +12,15 @@
   "license": "MIT",
   "roles": ["Simulation engineer", "Game performance engineer", "Physics engineer", "Rendering engineer (demo)"],
   "status": "usable",
-  "status_note": "All eight required features are built and exercised: 63 headless tests pass, four headless examples and a minimal scene run, the benchmark suite produced every number in docs/BENCHMARKS.md, and the swarm demo was driven through real input events for 8 captures. Checked only on Windows 11 with the official Godot 4.5.1 editor build; determinism across machines and exported builds are untested (no export templates on the build machine). Version 0.1.0, not yet used by a game.",
+  "status_note": "All eight required features are built and exercised. An independent review on 2026-12-25 reproduced the build, the tests (63 of 63 on 0.1.0), the examples, the benchmarks and all 11 captures from a clean export. It fixed five library defects: RoninLinkedGrid.move() on an absent item corrupted the grid so that the next query never returned; mistyped columns, gen-0 free slots and unknown event states were accepted on restore; one NaN or infinite frame time broke the clock; write_file deleted the old file before the rename. It also fixed an engine crash in about half of the clean headless imports (fonts imported on parallel threads; the project now imports on one thread). With 5 new regression tests: 68 passed, 0 failed. Checked only on Windows 11 with the official Godot 4.5.1 editor build. Determinism across machines and exported builds are untested (no export templates here). Version 0.1.0 plus the review fixes (CHANGELOG Unreleased), not yet used by a game.",
   "working": [
-    "fixed simulation ticks: RoninClock accumulator, catch-up cap, CPU budget, time scale, pause and interpolation alpha (7 tests; examples/fixed_tick_loop.gd; drives the demo and examples/minimal)",
-    "entity management: RoninEntities struct-of-arrays columns (F32, F64, I32, I64, U8, VEC2), generational ids, swap-remove despawn, LIFO free list, snapshot round trip and hashing (8 tests incl. thousands of random operations; examples/entities_and_grid.gd)",
-    "spatial partitioning: RoninGrid (counting-sort rebuild) and RoninLinkedGrid (incremental relink) with radius, count, rectangle, exact k-nearest and nearest queries, equal to brute force including ties (7 tests; examples/entities_and_grid.gd; the demo probe and shocks)",
+    "fixed simulation ticks: RoninClock accumulator, catch-up cap, CPU budget, time scale, pause and interpolation alpha; frame times that are not positive and finite are ignored (8 tests; examples/fixed_tick_loop.gd; drives the demo and examples/minimal, which the review captured in a window)",
+    "entity management: RoninEntities struct-of-arrays columns (F32, F64, I32, I64, U8, VEC2), generational ids, swap-remove despawn, LIFO free list, snapshot round trip that refuses inconsistent or mistyped data, and hashing (9 tests incl. thousands of random operations; examples/entities_and_grid.gd)",
+    "spatial partitioning: RoninGrid (counting-sort rebuild) and RoninLinkedGrid (incremental relink; move() of an absent item inserts it) with radius, count, rectangle, exact k-nearest and nearest queries, equal to brute force including ties (9 tests, incl. move() against update_all() with points outside the bounds; examples/entities_and_grid.gd; the demo probe and shocks)",
     "deterministic randomness: RoninRng PCG32 with numbered and named streams, pinned to the published reference (seed 42, stream 54), to the engine's PCG32 and to an independent Python implementation; mix64, fnv1a64 and hash_u32 reference values (12 tests)",
-    "state serialisation: RoninSnapshotWriter / RoninSnapshot versioned sectioned binary format with a checksum; every single-byte flip, truncations and random garbage are rejected without a crash; diff; atomic file writes (7 snapshot tests and 5 state-hash tests; demo F5/F9, capture 08)",
-    "event processing: RoninEventQueue ordered by (tick, priority, insertion), cancellation with stale-handle detection, process_due, snapshot round trip that keeps order and handles (6 tests; examples/event_queue.gd; the demo's shocks and gusts, capture 03)",
-    "simulation replay: RoninReplay input log, seed and per-tick sectioned checksums; one-shot and incremental verification; reports the first divergent tick, the last good tick and the differing sections (6 replay tests and 5 demo-simulation tests; examples/replay_and_desync.gd; demo V and X, captures 04 and 05)",
+    "state serialisation: RoninSnapshotWriter / RoninSnapshot versioned sectioned binary format with a checksum; every single-byte flip, truncations and random garbage are rejected without a crash; diff; file writes through a temporary file renamed over the old one (7 snapshot tests and 5 state-hash tests; demo F5/F9, capture 08)",
+    "event processing: RoninEventQueue ordered by (tick, priority, insertion), cancellation with stale-handle detection, process_due, snapshot round trip that keeps order and handles and refuses unknown slot states (7 tests; examples/event_queue.gd; the demo's shocks and gusts, capture 03)",
+    "simulation replay: RoninReplay input log, seed and per-tick sectioned checksums; one-shot and incremental verification; reports the first divergent tick, the last good tick and the differing sections (6 replay tests and 5 demo-simulation tests; examples/replay_and_desync.gd; demo V and X, captures 04 and 05, reproduced by the review's own tour: MATCH 444/444, DESYNC at tick 269 in agents.vel)",
     "benchmark suite: benchmarks/run_benchmarks.gd with 9 sections (entities against tick time, entity operations, rebuild against incremental grid update, query throughput, serialisation, RNG, events, replay, column access), full and quick modes; four full runs recorded, method and results in docs/BENCHMARKS.md",
     "demo: 10,000 agents (up to 40,000) drawn by one MultiMesh with GPU interpolation and motion streaks, a density contour overlay from the simulation's own density field, and a mono HUD with per-phase timings; driven through real input events by a scripted capture tour (8 captures)"
   ],
@@ -32,7 +32,9 @@
     "exported (release) builds: export templates are not installed, so no export was made and no release build was measured",
     "Godot versions other than 4.5.1",
     ".github/workflows/ci.yml: written, never run (the repository has no remote)",
-    "examples/minimal/minimal.tscn in a window: only run headless (--quit-after 90), never captured",
+    "examples/minimal/minimal.tscn click-to-push: the review ran and captured the scene in a window, but no click was sent",
+    "RoninSnapshot.write_file replacing an existing file by rename on Linux and macOS (checked on Windows only)",
+    "the one-thread import setting (D21) on platforms other than Windows; the import crash it avoids was only seen on Windows",
     "memory use: not measured"
   ],
   "known_limitations": [
@@ -43,7 +45,12 @@
     "Despawn costs about 1.1 to 1.7 microseconds per entity in a 100,000-entity table because swap-remove touches every column.",
     "The demo holds at most 65,536 agents (its MultiMesh instance count); the library has no fixed limit.",
     "The demo's flow field uses the engine's native bilinear Image.resize, which is deterministic on the build tested but is compiled C++ whose results could differ across platforms.",
-    "The capture tour's input timing varies slightly between runs, so the desync tick shown in the screenshots differs between capture runs (266 in the current set).",
+    "The capture tour's input timing varies slightly between runs, so the desync tick shown in the screenshots differs between capture runs (266 in the builder's set, 269 in the review's).",
+    "Nine argument checks use assert() and vanish in release builds: a duplicate column or snapshot section, an empty section name, replay inputs or checksums recorded out of order, a wrong checksum section count, a hash fed after its digest, empty grid bounds.",
+    "Restore validation is structural: a crafted snapshot or replay with a valid checksum can still give an event heap out of order or replay offsets that do not increase (found by reading the code, not exercised).",
+    "RoninRng.next_int does not check its documented range [1, 2^32]: a larger bound only returns values below 2^32, and 0 or less returns 0.",
+    "RoninLinkedGrid.update_all(points, n) does not remove items n and above.",
+    "Demo HUD: after F9 or a recording rollover the previous recording's verdict stays on screen (capture 08); 'shocks' is never singular; the probe ring is not clipped to the field.",
     "API version 0.1.0; not yet used by a shipped game."
   ],
   "dependencies": [
@@ -62,7 +69,7 @@
   },
   "tests": {
     "ran": true,
-    "passed": 63,
+    "passed": 68,
     "failed": 0,
     "skipped": 0,
     "command": "\"$GODOT\" --headless --path . -s res://tests/run_tests.gd",
@@ -78,9 +85,13 @@
     { "file": "docs/screenshots/06-density-contours.png", "caption": "Agents hidden: the smoothed density field the agents steer by, as log-scale contours", "kind": "godot", "command": "\"$GODOT\" --path . --resolution 1600x900 -- --ronin-shots=\"E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/docs/screenshots\"" },
     { "file": "docs/screenshots/07-stress-40k.png", "caption": "40,000 agents: 14.64 ms per tick (grid 7.23 ms), 136 fps, 0.98x real time", "kind": "godot", "command": "\"$GODOT\" --path . --resolution 1600x900 -- --ronin-shots=\"E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/docs/screenshots\"" },
     { "file": "docs/screenshots/08-snapshot-restored.png", "caption": "F9 restored the tick-376 snapshot (313 KB) in 3.5 ms; back to 10,000 agents, recording restarted", "kind": "godot", "command": "\"$GODOT\" --path . --resolution 1600x900 -- --ronin-shots=\"E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/docs/screenshots\"" },
-    { "file": "docs/screenshots/09-tests-termshot.png", "caption": "Headless test suite: 63 passed, 0 failed, exit 0", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/09-tests-termshot.png --cwd . --title \"ronin-sim: headless test suite\" --max-lines 80 -- '\"$GODOT\" --headless --path . -s res://tests/run_tests.gd'" },
+    { "file": "docs/screenshots/09-tests-termshot.png", "caption": "Headless test suite of 0.1.0: 63 passed, 0 failed, exit 0", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/09-tests-termshot.png --cwd . --title \"ronin-sim: headless test suite\" --max-lines 80 -- '\"$GODOT\" --headless --path . -s res://tests/run_tests.gd'" },
     { "file": "docs/screenshots/10-replay-example-termshot.png", "caption": "Replay example: recording verifies, a code change is caught at tick 181 in balls.vel, damaged bytes refused, snapshot continuation identical", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/10-replay-example-termshot.png --cwd . --title \"ronin-sim: replay, desync and snapshot example\" -- '\"$GODOT\" --headless --path . -s res://examples/replay_and_desync.gd'" },
-    { "file": "docs/screenshots/11-benchmarks-quick-termshot.png", "caption": "Quick run of all nine benchmark sections, 2.1 s, exit 0 (smoke numbers, not the reference results)", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/11-benchmarks-quick-termshot.png --cwd . --title \"ronin-sim: benchmark suite, quick mode\" --max-lines 125 --width 1200 -- '\"$GODOT\" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick'" }
+    { "file": "docs/screenshots/11-benchmarks-quick-termshot.png", "caption": "Quick run of all nine benchmark sections, 2.1 s, exit 0 (smoke numbers, not the reference results)", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/11-benchmarks-quick-termshot.png --cwd . --title \"ronin-sim: benchmark suite, quick mode\" --max-lines 125 --width 1200 -- '\"$GODOT\" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick'" },
+    { "file": "docs/screenshots/review-replay-match.png", "caption": "Review's own tour run: MATCH, 444/444 per-tick checksums equal, re-simulated in 2.05 s", "kind": "godot", "command": "\"$GODOT\" --path . --resolution 1600x900 -- --ronin-shots=\"E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/scratch/tour\", then cp scratch/tour/04-replay-match.png docs/screenshots/review-replay-match.png" },
+    { "file": "docs/screenshots/review-desync-located.png", "caption": "Review's own tour run: DESYNC, first divergent tick 269, in agents.vel", "kind": "godot", "command": "\"$GODOT\" --path . --resolution 1600x900 -- --ronin-shots=\"E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/scratch/tour\", then cp scratch/tour/05-desync-located.png docs/screenshots/review-desync-located.png" },
+    { "file": "docs/screenshots/review-minimal-window.png", "caption": "Example 5 (examples/minimal/minimal.tscn) in a window at tick 740: 800 dots stepped at 30 Hz", "kind": "godot", "command": "Start-Process the plain Godot build with --path <project> res://examples/minimal/minimal.tscn -PassThru; powershell -File tools/winshot.ps1 -ProcessId <id> -Out scratch/minimal-window.png; Stop-Process -Id <id>; cp to docs/screenshots/review-minimal-window.png (exact commands in docs/screenshots/README.md)" },
+    { "file": "docs/screenshots/review-tests-termshot.png", "caption": "Headless test suite after the review: 68 passed, 0 failed, exit 0", "kind": "terminal", "command": "node \"$RONIN_ROOT/tools/termshot.mjs\" --out docs/screenshots/review-tests-termshot.png --cwd . --title \"ronin-sim: headless test suite after the review fixes\" --max-lines 90 -- '\"$GODOT\" --headless --path . -s res://tests/run_tests.gd'" }
   ],
   "performance": [
     { "metric": "demo simulation tick, 10,000 agents (grid, events, flow field, movement; hash excluded)", "value": "4.04 ms median, 4.25 ms p95 (247 ticks/s); 4.04 to 4.14 ms median over four runs", "method": "benchmarks/run_benchmarks.gd full run D, section 1: 90 ticks after 10 warm-up; Godot 4.5.1 editor (debug) build, headless, single thread; Ryzen 9 7900X, Windows 11; shared machine", "date": "2026-12-25" },
@@ -98,7 +109,9 @@
     { "metric": "replay verification, 2,000 agents, 6 checksum sections per tick", "value": "444 ticks/s (recording 437, plain 533); 300/300 checksums matched", "method": "full run D, section 8: 300 ticks", "date": "2026-12-25" },
     { "metric": "column access per entity, 10,000 entities", "value": "typed local 28.2 ns, object member 96.7 ns, vec2() per access 302.9 ns", "method": "full run D, section 9: 40 passes of pos += vel * dt", "date": "2026-12-25" },
     { "metric": "demo window, 10,000 agents", "value": "4.64 ms per tick incl. state hash, 179 fps, 0.99x real time", "method": "HUD (median of the last 60 ticks) in capture 01, windowed 1600x900, Compatibility renderer", "date": "2026-12-25" },
-    { "metric": "demo window, 40,000 agents", "value": "14.64 ms per tick incl. state hash, 136 fps, 0.98x real time", "method": "HUD (median of the last 60 ticks) in capture 07", "date": "2026-12-25" }
+    { "metric": "demo window, 40,000 agents", "value": "14.64 ms per tick incl. state hash, 136 fps, 0.98x real time", "method": "HUD (median of the last 60 ticks) in capture 07", "date": "2026-12-25" },
+    { "metric": "review reproduction: demo simulation tick, 10,000 / 40,000 agents, 0.1.0 code", "value": "4.04 / 12.69 ms median (run E); 4.02 / 12.66 ms with the review fixes (run G)", "method": "independent review, full benchmark runs E (09:44) and G (10:31) in clean git-archive exports, same machine; docs/BENCHMARKS.md 'Review runs'", "date": "2026-12-25" },
+    { "metric": "RoninLinkedGrid.move() on all 10,000 points jittering by up to 1 unit", "value": "3.09 ms per 10,000 calls after the review (guard + inline cell index), against 4.12 ms for 0.1.0 and 4.73 ms with the guard alone; identical cell lists", "method": "review A/B script, the three variants in one process, 15 samples with rotated order, medians; confirmed by full run G section 3 (3.08 ms, run E 4.02 ms)", "date": "2026-12-25" }
   ],
   "blockers": [
     "Godot export templates are not installed on the build machine, so an exported demo and release-build benchmarks cannot be made here (the addon itself needs no export)."
@@ -110,6 +123,20 @@
     "cheaper and batched despawn",
     "later: parallel per-entity systems, snapshot deltas, a rollback helper, ray queries"
   ],
-  "review": { "verdict": "not reviewed", "by": "", "date": "", "open_issues": [] },
+  "review": {
+    "verdict": "verified-with-issues",
+    "by": "verify agent, wave 1",
+    "date": "2026-12-25",
+    "open_issues": [
+      { "severity": "medium", "issue": "Determinism across machines, operating systems and CPUs is unverified: one Windows machine and one Godot 4.5.1 binary only. This is the core promise; the docs state the limit." },
+      { "severity": "low", "issue": "Nine argument checks use assert() and vanish in release builds (duplicate column or section, out-of-order replay records, wrong checksum section count, hash fed after digest, empty grid bounds)." },
+      { "severity": "low", "issue": "Restore validation is structural only: a crafted snapshot or replay with a valid checksum can restore an event heap out of order or replay offsets that do not increase (read in the code, not exercised)." },
+      { "severity": "low", "issue": "RoninRng.next_int does not check its documented bound range [1, 2^32]: larger bounds only return values below 2^32, and 0 or less returns 0." },
+      { "severity": "low", "issue": "RoninLinkedGrid.update_all(points, n) leaves items n and above in the grid; count_radius allocates per call; RoninSnapshot.from_bytes copies the payload." },
+      { "severity": "low", "issue": "Demo HUD: the previous recording's verdict stays shown after F9 or a rollover (capture 08), '1 shocks', and the probe ring is not clipped to the field." },
+      { "severity": "low", "issue": "write_file's rename-over and the one-thread import fix were checked on Windows only; the CI workflow has never run." },
+      { "severity": "low", "issue": "The minimal example's click and memory use are not exercised or measured." }
+    ]
+  },
   "updated": "2026-12-25"
 }

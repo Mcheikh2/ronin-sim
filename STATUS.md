@@ -1,6 +1,27 @@
 # Ronin Sim: status
 
-Updated: 2026-12-25. Version 0.1.0. Status: **usable**. It has been checked on one platform only; see below.
+Updated: 2026-12-25. Version 0.1.0 plus the review fixes (CHANGELOG, Unreleased). Status: **usable**. It has
+been checked on one platform only; see below.
+
+## Independent review (2026-12-25)
+
+Verdict: **verified-with-issues**. [VERIFICATION.md](VERIFICATION.md) has every command and result.
+
+* Reproduced from a clean export of 0.1.0: the import, 63 of 63 tests, the four examples' output, the
+  benchmark numbers, and all 11 captures, which are real. The review's own run of the capture tour showed
+  MATCH 444/444 and DESYNC at tick 269 in `agents.vel`.
+* Fixed:
+  * `RoninLinkedGrid.move()` on an item not in the grid. It corrupted a cell list, and the next query never
+    returned.
+  * Restore accepted mistyped columns, free slots of generation 0 and unknown event states.
+  * One NaN or infinite frame time broke `RoninClock` for good.
+  * `write_file` deleted the old file before the rename.
+  * About half of the clean headless imports crashed the engine while it imported the fonts in parallel. The
+    project now imports on one thread.
+  * `move()` is now faster than in 0.1.0, as well as safe.
+* Five regression tests were added: 68 passed, 0 failed.
+* Open: one medium item, determinism across machines, which is still unverified. The low items are listed in
+  VERIFICATION.md and the manifest.
 
 ## Where it stands
 
@@ -8,29 +29,30 @@ All eight required features are built, documented and exercised:
 
 | Feature | Evidence |
 |---|---|
-| Fixed simulation ticks (`RoninClock`) | 7 tests; `examples/fixed_tick_loop.gd`; it drives the demo and the minimal scene |
-| Entity management (`RoninEntities`) | 8 tests, including thousands of random spawn and despawn operations; `examples/entities_and_grid.gd` |
-| Spatial partitioning (`RoninGrid`, `RoninLinkedGrid`) | 7 tests against brute force, ties included; example 2; the demo probe (capture 02) |
+| Fixed simulation ticks (`RoninClock`) | 8 tests; `examples/fixed_tick_loop.gd`; it drives the demo and the minimal scene |
+| Entity management (`RoninEntities`) | 9 tests, including thousands of random spawn and despawn operations and refused inconsistent restores; `examples/entities_and_grid.gd` |
+| Spatial partitioning (`RoninGrid`, `RoninLinkedGrid`) | 9 tests against brute force, ties included, and `move()` against `update_all`; example 2; the demo probe (capture 02) |
 | Deterministic randomness (`RoninRng`) | 12 tests pinning the published PCG32 reference, the engine's PCG32 and a Python reference |
 | State serialisation (`RoninSnapshot*`, `RoninStateHash`) | 7 snapshot and 5 hash tests (every single-byte flip rejected); demo F5/F9 (capture 08) |
-| Event processing (`RoninEventQueue`) | 6 tests; `examples/event_queue.gd`; the demo's shocks (capture 03) |
+| Event processing (`RoninEventQueue`) | 7 tests; `examples/event_queue.gd`; the demo's shocks (capture 03) |
 | Simulation replay (`RoninReplay*`) | 6 replay and 5 demo-simulation tests; `examples/replay_and_desync.gd`; demo V and X (captures 04, 05) |
 | Benchmark suite | `benchmarks/run_benchmarks.gd`, 9 sections, four full runs; [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
 
 The demo shows 10,000 agents (up to 40,000) drawn by one MultiMesh as interpolated motion streaks, with a
 density contour overlay and a mono HUD. A scripted tour drove it through real input events for 8 captures.
 
-## Last verification (2026-12-25)
+## Last verification (2026-12-25, by the review, on the final code `b349dda` in a clean export)
 
-* `"$GODOT" --headless --path . --import`: exit 0, no errors.
-* `"$GODOT" --headless --path . -s res://tests/run_tests.gd`: 63 passed, 0 failed, 0 skipped
+* `"$GODOT" --headless --path . --import`: exit 0, all import products present. On one thread, 21 of 21 clean
+  imports succeeded. Before the setting, 13 of 28 crashed.
+* `"$GODOT" --headless --path . -s res://tests/run_tests.gd`: 68 passed, 0 failed, 0 skipped
   (`tests/last-run.txt`).
-* All four headless examples: exit 0, with the output listed in `examples/README.md`. The minimal scene
-  ran headless for 90 frames with no errors.
-* The replay example printed the same checksums in separate runs (`1e026c1a7383a088` at tick 200).
-* Benchmarks: full run D at 08:44 is the reference (`docs/benchmark-results.md`), and runs A to C are kept in
-  `benchmarks/results/`. A quick run at 09:25 wrote only `benchmarks/results/quick.*` and left the reference
-  files unchanged.
+* All four headless examples: exit 0, with the output listed in `examples/README.md`. The minimal scene ran
+  headless for 90 frames with no errors, and the review captured it in a window.
+* The replay example printed the same checksums as the builder's runs (`1e026c1a7383a088` at tick 200).
+* Benchmarks: full run D at 08:44 stays the reference (`docs/benchmark-results.md`), and runs A to C are kept
+  in `benchmarks/results/`. The review's runs E, F and G (clean exports, not written to the repository) are
+  summarised in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#review-runs-2026-12-25).
 
 ## Not done or not checked
 
@@ -41,7 +63,8 @@ density contour overlay and a mono HUD. A scripted tour drove it through real in
 * The CI workflow (`.github/workflows/ci.yml`) is written but has never run, because the repository has no
   remote.
 * Memory use was not measured.
-* The minimal example scene was run only headless, never captured in a window.
+* The minimal example's click was not exercised. The scene itself was captured in a window by the review.
+* `write_file` replacing a file by rename, and the one-thread import setting, were checked on Windows only.
 
 ## Next steps
 

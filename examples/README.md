@@ -44,5 +44,7 @@ true and cancelling it again returned false. The queue restored from the halfway
 events in the same order: true".
 
 **5. minimal.tscn.** A headless run with `--quit-after 90` loaded the scene and stepped it with no errors. The
-scene itself has not been captured. It is a deliberately bare example and uses the engine's fallback font
-for its one line of text.
+review then ran it in a window and captured it at tick 740
+([docs/screenshots/review-minimal-window.png](../docs/screenshots/review-minimal-window.png)). The click that
+pushes the dots was not exercised. It is a deliberately bare example and uses the engine's fallback font for
+its one line of text.

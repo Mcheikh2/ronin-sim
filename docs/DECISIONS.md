@@ -188,3 +188,62 @@ Godot 4.5.
 ### D20. MIT licence
 
 * **Why:** MIT is the norm for Godot addons and matches the engine's own licence.
+
+## Review decisions (2026-12-25)
+
+These were made by the independent reviewer, not by the builder. The evidence is in
+[VERIFICATION.md](../VERIFICATION.md).
+
+### D21. The demo project imports on one thread
+
+* **Decision:** `project.godot` sets `editor/import/use_multiple_threads=false`.
+* **Why:** 13 of 28 clean headless imports crashed with a segmentation fault, for the 0.1.0 commit and the
+  fixed one alike. In 10 of them the crash came while the two fonts were importing on parallel threads. The
+  fonts were left as `.tmp` files, and the demo then failed to compile, because `demo/palette.gd` preloads
+  them. The
+  tests still passed. A project with only the two fonts crashed too (1 of 3), and an empty project did not
+  (0 of 3). On one thread, 21 of 21 clean imports succeeded: 16 before the setting was committed and 5 after. With three assets, one thread costs nothing. The setting belongs
+  to the demo project, so games that copy `addons/ronin_sim/` are not affected. The engine bug itself was
+  not investigated, because the official build has no debug symbols.
+
+### D22. `RoninLinkedGrid.move()` inserts an item that is not in the grid
+
+* **Decision:** an absent item takes the insert path, and `move()` returns true. A negative item is refused
+  with `push_error` in `insert()` and `move()`.
+* **Alternatives:** an error and no change, or an assert.
+* **Why:** `update_all` already inserts missing items, so the two methods now agree. An assert disappears in
+  release builds, and the corruption it was meant to prevent (a cell list turned into a cycle, then a query
+  that never returns) is far worse than an extra insert.
+
+### D23. `move()` computes its cell inline
+
+* **Decision:** `move()` uses the same inline cell computation as `update_all` (`int()` truncation, then a
+  clamp) instead of calling `cell_index()`.
+* **Why:** the guard from D22 cost 10 to 15%. The inline computation more than pays it back: in an A/B run,
+  3.09 ms per 10,000 calls against 4.12 ms for 0.1.0, with identical cell lists. A test drives one grid with
+  `move()` and one with `update_all` through jitter and teleports outside the bounds, and compares every
+  item's cell with `cell_index()`.
+
+### D24. Restore refuses a column stored with another type
+
+* **Decision:** `RoninEntities.read_from` compares each column section's stored type with the declared one
+  and returns `ERR_INVALID_DATA` on a mismatch. Free slots must also have a valid generation.
+* **Alternatives:** convert between types, or keep reading zeros.
+* **Why:** silent zeros after a column changes type between versions is the worst outcome for a save system.
+  Converting would hide a schema change that the game should handle, with its own `schema_version`.
+
+### D25. The clock ignores frame times that are not positive and finite
+
+* **Decision:** `consume()` ignores a frame whose `delta * time_scale * ticks_per_second` is NaN, infinite
+  or not above zero, and counts whole ticks as a float before the catch-up cap.
+* **Why:** one bad frame time, for example from a division by zero in the caller, otherwise broke the clock
+  for good. For every normal frame time the arithmetic is the same as in 0.1.0, so tick counts do not change.
+  The clock example prints the same output as before.
+
+### D26. `write_file` renames before it deletes
+
+* **Decision:** the temporary file is renamed over the old file directly. The old file is deleted first only
+  if that rename fails.
+* **Why:** on Windows the engine's rename replaced an existing file (checked on 4.5.1), so deleting first only
+  opened a moment with no snapshot on disk. On Linux and macOS the engine uses `rename()`, which replaces the
+  target in one step. That was not tested here.

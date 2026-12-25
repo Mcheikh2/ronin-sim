@@ -16,7 +16,7 @@ declares a global `class_name`. Open the project in the editor once, or run
 | `rng.gd` | `RoninRng` | PCG32 with independent streams, SplitMix64, FNV-1a, stateless hashes |
 | `state_hash.gd` | `RoninStateHash` | Sectioned 63-bit state checksum |
 | `snapshot_writer.gd` | `RoninSnapshotWriter` | Writes sectioned binary snapshots with a version and a checksum |
-| `snapshot.gd` | `RoninSnapshot` | Validates, reads and diffs snapshots; atomic file writes |
+| `snapshot.gd` | `RoninSnapshot` | Validates, reads and diffs snapshots; writes files through a temporary file and a rename |
 | `event_queue.gd` | `RoninEventQueue` | Tick-stamped priority queue with a deterministic order |
 | `replay.gd` | `RoninReplay` | Seed, input log and per-tick checksums; verification |
 | `replay_verifier.gd` | `RoninReplayVerifier` | Incremental verification that stops at the first divergent tick |

@@ -6,7 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+Fixes from the independent review of 2026-12-25 (see [VERIFICATION.md](VERIFICATION.md)).
+
+### Fixed
+
+* `RoninLinkedGrid.move()` on an item that was not in the grid (never inserted, or removed) unlinked it
+  through stale links. That could turn a cell list into a cycle, and the next query on that cell never
+  returned. Such an item is now inserted, and `move()` returns true, as `update_all` already did. `insert()`
+  and `move()` refuse negative items with an error instead of a debug-only assert.
+* `RoninEntities.read_from` accepted a column stored with another type and returned OK with that column
+  zeroed. It also accepted a free slot with generation 0, after which `spawn()` could return the invalid
+  id 0. Both now return `ERR_INVALID_DATA`.
+* `RoninEventQueue.read_from` accepted an unknown slot state, after which `size()` could go negative.
+* `RoninClock.consume()`: a single NaN or infinite frame time, or time scale, broke the clock for good, and
+  every later call returned a huge negative tick count. Frame times that are not positive and finite are
+  now ignored.
+* `RoninSnapshot.write_file` deleted the old file before renaming the new one over it, which left a moment
+  with no snapshot on disk. It now renames first.
+* The demo project imports on one thread (`editor/import/use_multiple_threads=false`). Godot 4.5.1 crashed
+  in about half of the clean headless imports while it imported the two fonts in parallel. The demo then
+  failed to start.
+
+### Changed
+
+* `RoninLinkedGrid.move()` computes its cell inline, as `update_all` does. With the new guard it is faster
+  than in 0.1.0: 3.1 ms per 10,000 calls against 4.1 ms, in an A/B run.
+* The documentation of `range_float` and `fill_floats` says that rounding to 32-bit floats can give exactly
+  `hi`. `docs/DETERMINISM.md` notes that `Vector2.length()` carries the same fused multiply-add caveat as
+  other native code.
+* Five regression tests: 68 in total.
 
 ## [0.1.0] - 2026-12-25
 

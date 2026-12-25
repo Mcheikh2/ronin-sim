@@ -54,7 +54,7 @@ not the reference results.
 | `06-density-contours.png` | The agents hidden with D, leaving the heat layer: the smoothed density the agents steer by, on a log scale, with contour lines. |
 | `07-stress-40k.png` | 40,000 agents after pressing 4. 14.64 ms per tick (grid 7.23, agents 4.94, state hash 1.34), 136 fps, 0.98x real time. The probe is on the densest cell (1,370 agents within radius 90). |
 | `08-snapshot-restored.png` | F9 restored the tick-376 snapshot in 3.5 ms. The demo is back from 40,000 to 10,000 agents, and the replay recording restarted from the restored tick ("36 ticks from 376"). |
-| `09-tests-termshot.png` | The headless test suite: 63 passed, 0 failed, exit code 0. |
+| `09-tests-termshot.png` | The headless test suite at release: 63 passed, 0 failed, exit code 0. The review has since added five tests (see `review-tests-termshot.png`). |
 | `10-replay-example-termshot.png` | `examples/replay_and_desync.gd`: a 300-tick recording verifies. A changed simulation is caught at tick 181 in `balls.vel`, damaged bytes are refused, and a snapshot continues identically (tick 200, `1e026c1a7383a088`). |
 | `11-benchmarks-quick-termshot.png` | A quick run of all nine benchmark sections in 2.1 s, exit code 0. |
 
@@ -63,3 +63,42 @@ The timed reference numbers are in [../BENCHMARKS.md](../BENCHMARKS.md).
 
 The tick on which the desync appears depends on when the tour pressed V, which varies a little between
 capture runs (an earlier run reported tick 270). Each run locates its own injected nudge exactly.
+
+## Review captures (2026-12-25)
+
+These four were made by the independent reviewer, on the same machine, and each PNG was opened and checked.
+The two demo frames come from a full rerun of the capture tour at commit `e5e2a37`, which already held the
+review's library fixes. The commits after it change `RoninLinkedGrid`, the import setting and the docs,
+none of which the demo runs, so the frames show the current demo. The tour's console log from that run:
+`01 tick 336, 180 fps`, `04 replay verified: 444 ticks, 444/444 checksums match, 2052.9 ms`, and
+`05 DESYNC at tick 269 in agents.vel (last good tick 268)`. Then 40,000 agents at 14.52 ms per tick and
+138 fps (frame 07), and the snapshot restored in 3.5 ms (frame 08). It exited by itself with code 0 after 30 s.
+
+| File | What it shows |
+|---|---|
+| `review-replay-match.png` | Frame 04 of the review's tour, tick 532: MATCH, 444 / 444 checksums equal, 444 ticks re-simulated in 2.05 s. |
+| `review-desync-located.png` | Frame 05 of the review's tour, tick 593: DESYNC, first divergent tick 269, in `agents.vel`. |
+| `review-minimal-window.png` | Example 5, `examples/minimal/minimal.tscn`, in a window at tick 740: 800 dots stepped at 30 Hz, with the line `tick 740  alpha 0.95  click to push`. It is the first capture of this scene. It shows the window title bar, the engine's fallback font, and the example's fixed 720 x 520 field in the top left of the 1600 x 900 window. The click was not exercised. |
+| `review-tests-termshot.png` | The headless suite after the review: 68 passed, 0 failed, exit code 0. |
+
+Commands, from the project folder:
+
+```sh
+source "$RONIN_ROOT/tools/env.sh"
+bash "$RONIN_ROOT/tools/mem-guard.sh" 3
+# review-replay-match.png and review-desync-located.png: the tour writes 01 to 08 into scratch/tour (ignored by git)
+"$GODOT" --path . --resolution 1600x900 -- --ronin-shots="E:/MCHEIKH - WORKSPACE/ronin-apps/godot-addons/ronin-sim/scratch/tour"
+cp scratch/tour/04-replay-match.png docs/screenshots/review-replay-match.png
+cp scratch/tour/05-desync-located.png docs/screenshots/review-desync-located.png
+
+# review-minimal-window.png: start the window, note its process id, capture it by that id, stop it by that id
+powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath 'E:\MCHEIKH - WORKSPACE\ronin-apps\tools\godot-4.5.1\Godot_v4.5.1-stable_win64.exe' -ArgumentList '--path','\"E:\MCHEIKH - WORKSPACE\ronin-apps\godot-addons\ronin-sim\"','res://examples/minimal/minimal.tscn' -PassThru; \$p.Id"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "E:\MCHEIKH - WORKSPACE\ronin-apps\tools\winshot.ps1" -ProcessId <id> -Out "E:\MCHEIKH - WORKSPACE\ronin-apps\godot-addons\ronin-sim\scratch\minimal-window.png" -WaitSeconds 20
+powershell.exe -NoProfile -Command "Stop-Process -Id <id>"
+cp scratch/minimal-window.png docs/screenshots/review-minimal-window.png
+
+# review-tests-termshot.png
+node "$RONIN_ROOT/tools/termshot.mjs" --out docs/screenshots/review-tests-termshot.png --cwd . \
+  --title "ronin-sim: headless test suite after the review fixes" --max-lines 90 \
+  -- '"$GODOT" --headless --path . -s res://tests/run_tests.gd'
+```

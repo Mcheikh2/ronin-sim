@@ -278,6 +278,35 @@ cost. The flow field was then rewritten before the reference runs to use native 
 different algorithm, not a tuning pass: the field phase measured 1.39 and 1.21 ms in the two quick runs above
 with the old code, and 1.03 to 1.11 ms in the four reference runs.
 
+## Review runs (2026-12-25)
+
+An independent review ran the full benchmark three more times, each time in a clean `git archive` export of
+the commit under test, on the same machine. Run E measured the 0.1.0 code. Run F measured the review's fixes,
+including a guard in `RoninLinkedGrid.move()` against items that are not in the grid. Run G measured the final
+code, in which `move()` also computes its cell inline. Run D stays the reference above. The review's commands
+and logs are listed in [VERIFICATION.md](../VERIFICATION.md).
+
+| measure | D 08:44 (0.1.0) | E 09:44 (0.1.0) | F 10:17 (guard) | G 10:31 (final) |
+|---|---:|---:|---:|---:|
+| tick median, 10,000 agents, ms | 4.04 | 4.04 | 4.11 | 4.02 |
+| tick median, 40,000 agents, ms | 13.45 | 12.69 | 13.09 | 12.66 |
+| linked `update_all`, 10k, ±1 jitter, ms | 2.25 | 1.41 | 1.47 | 1.40 |
+| linked `move()` on movers, 10k, ±1 jitter, ms | 6.70 | 4.02 | 4.65 | 3.08 |
+| linked `move()` on movers, 10k, 10% teleport, ms | 1.33 | 0.76 | 0.82 | 0.67 |
+| linked `move()` on movers, 10k, 1% teleport, ms | 0.16 | 0.08 | 0.09 | 0.07 |
+| linked `move()` on movers, 40k, ±1 jitter, ms | 25.88 | 16.26 | 18.63 | 12.79 |
+| snapshot restore, 10k, ms | 3.36 | 2.98 | 2.96 | 3.00 |
+| replay verification, ticks/s | 444 | 531 | 529 | 530 |
+| total run time, s | 19.1 | 14.9 | 15.2 | 14.7 |
+
+Runs E to G were faster than run D in most rows, including rows whose code never changed, such as
+`update_all`, restore and replay verification. The machine was probably less busy then, so compare E, F and G
+with each other rather than with D. The guard made `move()` 10 to 15% slower (F against E). An
+A/B run in one process, with 15 interleaved samples of 10,000 calls, measured medians of 4.12 ms for the
+0.1.0 `move()`, 4.73 ms with the guard, and 3.09 ms with the guard and the inline cell index, for points
+that jitter by up to 1 unit. All three gave identical cell lists. The conclusions above still hold: call `move()`
+only for the few items that moved, and `update_all` when most of them did.
+
 ## Caveats
 
 * **Debug build only.** Export templates are not installed on this machine, so no release build exists and none

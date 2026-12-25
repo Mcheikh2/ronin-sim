@@ -154,8 +154,9 @@ broken by the lower index, so results are deterministic and the tests compare th
 ### RoninLinkedGrid (incremental)
 
 Each cell has a doubly linked list threaded through `_next` and `_prev`, which are indexed by item.
-`move(item, p)` recomputes the cell and relinks only when it changed. `update_all(points, n)` does that for
-every item. Item numbers must be stable for an item's lifetime. Use `RoninEntities.slot_of(id)`, not the
+`move(item, p)` recomputes the cell and relinks only when it changed. An item that is not in the grid is
+inserted instead, because unlinking it would follow stale links (a review fix). `update_all(points, n)` does
+the same for items `0..n-1`. Item numbers must be stable for an item's lifetime. Use `RoninEntities.slot_of(id)`, not the
 dense index, which changes on despawn. The queries match `RoninGrid`: the same radius sets, and k-nearest in
 the same order.
 

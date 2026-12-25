@@ -64,7 +64,7 @@ frame. The last image is a terminal capture of the test run. See
 | ![Density contours](docs/screenshots/06-density-contours.png) | ![40,000 agents](docs/screenshots/07-stress-40k.png) |
 | **Density.** With the dots hidden, the heat layer shows the smoothed density the agents steer by, as filled contours on a log scale. | **40,000 agents.** About 14.6 ms per tick, mostly the grid rebuild. The clock still holds 0.98x real time at 136 frames per second. |
 | ![Snapshot restored](docs/screenshots/08-snapshot-restored.png) | ![Headless test run](docs/screenshots/09-tests-termshot.png) |
-| **Snapshot.** F9 restored the tick-376 snapshot (313 KB) in 3.5 ms. The demo is back from 40,000 to 10,000 agents, and the recording restarts there. | **Tests.** The headless suite: 63 tests, exit code 0. |
+| **Snapshot.** F9 restored the tick-376 snapshot (313 KB) in 3.5 ms. The demo is back from 40,000 to 10,000 agents, and the recording restarts there. | **Tests.** The headless suite at release: 63 tests, exit code 0. The review added five regression tests, so it now has 68 ([capture](docs/screenshots/review-tests-termshot.png)). |
 
 ## Install
 
@@ -84,7 +84,7 @@ build prints to the terminal.
 ```sh
 "$GODOT" --headless --path . --import                       # first run only: builds .godot/ and the class cache
 "$GODOT" --path .                                           # the swarm study demo (window, 1600x900)
-"$GODOT" --headless --path . -s res://tests/run_tests.gd    # 63 tests; exit code 1 if any fails
+"$GODOT" --headless --path . -s res://tests/run_tests.gd    # 68 tests; exit code 1 if any fails
 "$GODOT" --headless --path . -s res://examples/replay_and_desync.gd
 "$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd             # full run, 14 to 20 s here
 "$GODOT" --headless --path . -s res://benchmarks/run_benchmarks.gd -- --quick  # smoke run, a few seconds
