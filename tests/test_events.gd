@@ -102,3 +102,26 @@ func test_snapshot_round_trip_preserves_order_and_handles() -> void:
 	q.schedule(20, 1, 0, 777)
 	q2.schedule(20, 1, 0, 777)
 	check_eq(_drain(q, 100), _drain(q2, 100), "both queues pop the same sequence")
+
+
+func test_restore_rejects_unknown_event_state() -> void:
+	# Found in review (2026-12-25): a heap slot whose state byte was neither pending nor cancelled (here 3)
+	# was accepted; it then popped as an event and drove size() below zero.
+	var w := RoninSnapshotWriter.new()
+	w.put_int(&"q.seq", 1)
+	w.put_int(&"q.pending", 0)
+	w.put_int(&"q.popped", 0)
+	w.put_i64(&"q.t", PackedInt64Array([5]))
+	w.put_i32(&"q.p", PackedInt32Array([0]))
+	w.put_i64(&"q.s", PackedInt64Array([0]))
+	w.put_i32(&"q.k", PackedInt32Array([1]))
+	w.put_i64(&"q.tg", PackedInt64Array([0]))
+	w.put_i64(&"q.a", PackedInt64Array([0]))
+	w.put_f64(&"q.b", PackedFloat64Array([0.0]))
+	w.put_i32(&"q.gen", PackedInt32Array([1]))
+	w.put_bytes(&"q.state", PackedByteArray([3]))
+	w.put_i32(&"q.heap", PackedInt32Array([0]))
+	w.put_i32(&"q.free", PackedInt32Array())
+	var q := RoninEventQueue.new()
+	check_eq(q.read_from(RoninSnapshot.from_bytes(w.finish()), "q."), ERR_INVALID_DATA, "state 3 in the heap is rejected")
+	check_eq(q.size(), 0, "the queue is left empty")

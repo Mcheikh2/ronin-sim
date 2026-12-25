@@ -190,7 +190,8 @@ func read_from(snap: RoninSnapshot, prefix: String) -> Error:
 	seen.resize(n)
 	var pending := 0
 	for slot in heap:
-		if slot < 0 or slot >= n or st[slot] == _FREE or seen[slot] != 0 or gen[slot] <= 0:
+		if slot < 0 or slot >= n or (st[slot] != _PENDING and st[slot] != _CANCELLED) or seen[slot] != 0 \
+				or gen[slot] <= 0:
 			return ERR_INVALID_DATA
 		seen[slot] = 1
 		if st[slot] == _PENDING:

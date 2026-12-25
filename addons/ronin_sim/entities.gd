@@ -238,7 +238,8 @@ func write_to(w: RoninSnapshotWriter, prefix: String) -> void:
 
 
 ## Restore a table written by [method write_to]. Columns must already be declared with the same types;
-## columns missing from the snapshot keep their defaults. Returns an error for inconsistent data.
+## columns missing from the snapshot keep their defaults. Returns ERR_INVALID_DATA, and leaves the table
+## untouched, for inconsistent data or for a column stored with another type.
 func read_from(snap: RoninSnapshot, prefix: String) -> Error:
 	var n := snap.get_int(StringName(prefix + "count"), -1)
 	var slots := snap.get_int(StringName(prefix + "slots"), -1)
@@ -256,12 +257,18 @@ func read_from(snap: RoninSnapshot, prefix: String) -> Error:
 			return ERR_INVALID_DATA
 		seen[slot] = 1
 	for slot in free_in:
-		if slot < 0 or slot >= slots or seen[slot] != 0:
+		# A free slot's generation is the one its next entity gets, so it must be valid too (0 would give
+		# that entity the INVALID id).
+		if slot < 0 or slot >= slots or seen[slot] != 0 or gens[slot] <= 0:
 			return ERR_INVALID_DATA
 		seen[slot] = 1
 	for column_name in _order:
 		var key := StringName(prefix + "c." + column_name)
-		if snap.has(key) and snap.count_of(key) != n:
+		if not snap.has(key):
+			continue
+		# A section of another type (for example a column changed from F64 to F32 between versions) is
+		# refused: reading it would silently give zeros.
+		if snap.count_of(key) != n or snap.type_of(key) != _snapshot_type(_types[column_name]):
 			return ERR_INVALID_DATA
 	# Validated: rebuild the bookkeeping.
 	count = 0
@@ -307,6 +314,24 @@ func hash_into(h: RoninStateHash, prefix: String) -> void:
 				h.add_u8(_cols[column_name], count)
 			Type.VEC2:
 				h.add_vec2(_cols[column_name], count)
+
+
+## The snapshot section type that [method write_to] uses for a column type.
+static func _snapshot_type(type: Type) -> int:
+	match type:
+		Type.F32:
+			return RoninSnapshot.T_F32
+		Type.F64:
+			return RoninSnapshot.T_F64
+		Type.I32:
+			return RoninSnapshot.T_I32
+		Type.I64:
+			return RoninSnapshot.T_I64
+		Type.U8:
+			return RoninSnapshot.T_BYTES
+		Type.VEC2:
+			return RoninSnapshot.T_VEC2
+	return 0
 
 
 func _write_column(w: RoninSnapshotWriter, key: StringName, column_name: StringName) -> void:

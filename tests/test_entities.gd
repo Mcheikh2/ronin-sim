@@ -138,6 +138,36 @@ func test_restore_rejects_inconsistent_data() -> void:
 	var e := _make()
 	check_eq(e.read_from(RoninSnapshot.from_bytes(w.finish()), "e."), ERR_INVALID_DATA, "duplicate slot rejected")
 	check_eq(e.count, 0, "table untouched after a rejected restore")
+	# Found in review (2026-12-25): a free slot with generation 0 was accepted, and the next spawn then
+	# returned the INVALID id.
+	var w2 := RoninSnapshotWriter.new()
+	w2.put_int(&"e.count", 0)
+	w2.put_int(&"e.slots", 1)
+	w2.put_i64(&"e.ids", PackedInt64Array())
+	w2.put_i32(&"e.gen", PackedInt32Array([0]))
+	w2.put_i32(&"e.free", PackedInt32Array([0]))
+	check_eq(e.read_from(RoninSnapshot.from_bytes(w2.finish()), "e."), ERR_INVALID_DATA, "free slot with generation 0 rejected")
+
+
+func test_restore_refuses_a_column_of_another_type() -> void:
+	# Regression found in review (2026-12-25): a column saved as F64 and read into an F32 column restored as
+	# zeros, with OK.
+	var a := RoninEntities.new(4)
+	a.add_column(&"hp", RoninEntities.Type.F64)
+	a.spawn_many(3)
+	var hp := a.f64(&"hp")
+	hp[1] = 8.0
+	var w := RoninSnapshotWriter.new()
+	a.write_to(w, "e.")
+	var snap := RoninSnapshot.from_bytes(w.finish())
+	var b := RoninEntities.new(4)
+	b.add_column(&"hp", RoninEntities.Type.F32)
+	check_eq(b.read_from(snap, "e."), ERR_INVALID_DATA, "a column stored with another type is refused")
+	check_eq(b.count, 0, "and the table is left untouched")
+	var c := RoninEntities.new(4)
+	c.add_column(&"hp", RoninEntities.Type.F64)
+	check_eq(c.read_from(snap, "e."), OK, "the same type still loads")
+	check_eq(c.f64(&"hp")[1], 8.0, "with its values")
 
 
 func test_clear_empties_and_keeps_stale_ids() -> void:
