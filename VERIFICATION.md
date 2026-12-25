@@ -328,3 +328,45 @@ isolation helper, headless or in a window, one at a time. The batches were backg
 themselves; none was left running. One stray call of `python` (the Windows Store stub, which waits for
 input) hung in a background task and was stopped by its task id. No process this agent did not start
 was touched.
+
+## Wave 2 fix verification (independent verifier, 2026-12-25)
+
+An agent that did not write the fixes (roles: software QA engineer, defensive security reviewer,
+release engineer) checked the wave-2 changes on 2026-12-25, 13:35 to 15:30 UTC, at commit `2321624`
+(`git log fcf6099..2321624`: `99586ec` the change (README commands, `.gitignore`, trials script), `cad0285` and `2321624` the records). Scratch went to the git-ignored `.wave2/verify/` and was deleted
+afterwards. Every Godot run went through the isolation helper (`$GODOT_ISO`), one at a time, headless except where a window is named; no Godot process of this run was left.
+
+**Verdict: verified.** The suites pass from the working copy and from the release archive, and the archives are the final commit. Nothing found that the wave-2 record overstates.
+
+### Tests
+
+| Command | Result |
+| --- | --- |
+| working copy: `bash "$GODOT_ISO" --headless --path . --import`, then `bash "$GODOT_ISO" --headless --path . -s res://tests/run_tests.gd` (output in `tests/last-run.txt`) | import exit 0 in 4767 ms, no error lines; tests exit 0: **68 passed, 0 failed, 0 skipped, 4.2 s** |
+| `builds/ronin-sim/ronin-sim-source.zip` unzipped into an empty scratch folder (141 files), then the same two commands there with a new, empty Godot home | import exit 0 in 12,581 ms, no error lines; tests exit 0: **68 passed, 0 failed, 0 skipped, 3.8 s** |
+| `builds/ronin-sim/ronin-sim-addon.zip` unzipped into an empty Godot project (a two-line `project.godot`; 28 files), then `--headless --import` with a new home | exit 0, no error lines, 13 global script classes registered; `addons/ronin_sim/LICENSE.md` is inside it |
+
+The counts are the ones the fix agent recorded.
+
+The wave-2 changes here are documentation and tooling (the README and manifest commands read plain
+`godot`, `.gitignore`, the trials script); the project already imported on one thread. The commands
+were followed as written: import first, then the tests, from the working copy and from the unpacked
+source archive, and the addon archive was imported into an empty project (above).
+
+### Release files (`../../builds/ronin-sim/`)
+
+| Check | Result |
+| --- | --- |
+| `sha256sum -c SHA256SUMS.txt` | every file OK |
+| built from the latest commit | `BUILD.txt` names `2321624`, the final commit (committed at 13:18 UTC; the archives' entries carry that commit time). `git archive --format=zip --prefix=ronin-sim/ HEAD` and `git archive --format=zip HEAD addons/<addon folder>`, made again, give archives byte-identical to the ones in `builds/` |
+| licence files | `LICENSE` and `THIRD_PARTY_NOTICES.md` inside the source archive, and beside both archives (equal to the repository's) |
+
+### This record
+
+The verifier's own changes (this section, `tests/last-run.txt`, the manifest and the files named
+above) are committed in one commit on top of `2321624`. It changes records only, no product code,
+test or asset (a script it adds is one of the verifier's probes, kept beside its output), so the
+release files stay those of `2321624`, which this section checked; the source archive in `builds/`
+is `git archive` of `2321624` and so does not contain this section, and the addon archive holds only
+the addon folder, which this commit does not touch. No release file was made again: a verifier does
+not change release files.
