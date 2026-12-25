@@ -22,6 +22,12 @@ window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
+[editor]
+
+; Godot 4.5.1 crashed in about half of the clean headless imports when it imported the two fonts on
+; parallel threads (review, 2026-12-25; docs/DECISIONS.md, D21). One thread: 16 of 16 imports clean.
+import/use_multiple_threads=false
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
