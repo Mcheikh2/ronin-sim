@@ -100,8 +100,10 @@ func update_all(points: PackedVector2Array, n: int) -> int:
 	for i in n:
 		var p := points[i]
 		pos[i] = p
-		var cx := int(floor((p.x - ox) * inv))
-		var cy := int(floor((p.y - oy) * inv))
+		# int() truncates toward zero; values in (-1, 0) become 0, which the clamp below would give anyway,
+		# so it equals floor() here and saves two calls per point.
+		var cx := int((p.x - ox) * inv)
+		var cy := int((p.y - oy) * inv)
 		if cx < 0:
 			cx = 0
 		elif cx > cmax:

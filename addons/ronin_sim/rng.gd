@@ -161,10 +161,20 @@ static func mix64(v: int) -> int:
 ## A 32-bit hash of up to three integers. Same inputs, same output, on every platform; use it for
 ## randomness that must not depend on the order entities are visited in.
 static func hash_u32(a: int, b: int = 0, c: int = 0) -> int:
-	var h := mix64(a)
-	h = mix64(h ^ b)
-	h = mix64(h ^ c)
-	return (h >> 16) & MASK32
+	# mix64(mix64(mix64(a) ^ b) ^ c), inlined: three nested calls cost more than the arithmetic.
+	var z := a + -7046029254386353131
+	z = (z ^ ((z >> 30) & 0x3FFFFFFFF)) * -4658895280553007687
+	z = (z ^ ((z >> 27) & 0x1FFFFFFFFF)) * -7723592293110705685
+	z = (z ^ ((z >> 31) & 0x1FFFFFFFF)) ^ b
+	z += -7046029254386353131
+	z = (z ^ ((z >> 30) & 0x3FFFFFFFF)) * -4658895280553007687
+	z = (z ^ ((z >> 27) & 0x1FFFFFFFFF)) * -7723592293110705685
+	z = (z ^ ((z >> 31) & 0x1FFFFFFFF)) ^ c
+	z += -7046029254386353131
+	z = (z ^ ((z >> 30) & 0x3FFFFFFFF)) * -4658895280553007687
+	z = (z ^ ((z >> 27) & 0x1FFFFFFFFF)) * -7723592293110705685
+	z = z ^ ((z >> 31) & 0x1FFFFFFFF)
+	return (z >> 16) & MASK32
 
 
 ## [method hash_u32] mapped to a float in [0, 1).

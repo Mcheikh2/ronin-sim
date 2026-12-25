@@ -5,11 +5,12 @@ extends RefCounted
 ## waves push them; gusts, scheduled from their own random stream, shift the field.
 ##
 ## Everything here is deterministic: integer inputs, PCG32 streams, a hash-based noise, and only
-## + - * / and sqrt on floats (no sin, cos or pow, whose results can differ between platforms).
+## + - * / and sqrt on floats (no sin, cos or pow, whose results can differ between platforms), plus
+## bilinear resampling in native Image code, which is the same float arithmetic run by the engine.
 ## It is also the replay driver used by the demo, the tests and the benchmarks.
 
 const SCHEMA := 1
-const WORLD := Rect2(0.0, 0.0, 1200.0, 880.0)
+const WORLD := Rect2(0.0, 0.0, 1200.0, 848.0)
 const CELL := 16.0
 const FIELD_CELL := 32.0
 const NOISE_SPACING := 4 # field cells per noise lattice cell
@@ -36,7 +37,7 @@ const SHOCK_PUSH := 150.0
 const SHOCK_DELAY := 9
 const FLOW_SPEED := 600.0 # units per second per unit of potential change across one field cell
 const SWIRL := 0.35
-const SEPARATION := 2.2
+const SEPARATION := 4.0
 const BLEND := 0.07
 const WALL := 24.0
 const WALL_PUSH := 0.6
@@ -62,6 +63,8 @@ var sabotage_tick: int = -1
 
 ## Agents caught by the probe in the last step (not state; for display).
 var probe_hits: int = 0
+## Smoothed agents per grid cell that the last step steered by (derived each step, not state).
+var density: PackedFloat32Array = PackedFloat32Array()
 ## Timings of the last step in microseconds (not state).
 var usec_grid: int = 0
 var usec_events: int = 0
@@ -74,7 +77,6 @@ var _frows: int = 0
 var _psi: PackedFloat32Array = PackedFloat32Array()
 var _flow: PackedVector2Array = PackedVector2Array()
 var _steer: PackedVector2Array = PackedVector2Array()
-var _field_of_cell: PackedInt32Array = PackedInt32Array()
 var _lattice_a: PackedFloat32Array = PackedFloat32Array()
 var _lattice_b: PackedFloat32Array = PackedFloat32Array()
 var _query: PackedInt32Array = PackedInt32Array()
@@ -269,12 +271,6 @@ func _build_structures() -> void:
 	_psi.resize((_fcols + 1) * (_frows + 1))
 	_flow.resize(_fcols * _frows)
 	_steer.resize(grid.cols * grid.rows)
-	_field_of_cell.resize(grid.cols * grid.rows)
-	for cy in grid.rows:
-		for cx in grid.cols:
-			var fx := mini(int(float(cx) * CELL / FIELD_CELL), _fcols - 1)
-			var fy := mini(int(float(cy) * CELL / FIELD_CELL), _frows - 1)
-			_field_of_cell[cy * grid.cols + cx] = fy * _fcols + fx
 	var lat_cols := _fcols / NOISE_SPACING + 2
 	var lat_rows := _frows / NOISE_SPACING + 2
 	_lattice_a.resize(lat_cols * lat_rows)
@@ -388,20 +384,29 @@ func _compute_field() -> void:
 			var p11 := psi[v0 + vcols + 1]
 			# velocity = (d psi / dy, -d psi / dx)
 			flow[fy2 * _fcols + fx2] = Vector2((p01 + p11 - p00 - p10) * k, (p00 + p01 - p10 - p11) * k)
-	var counts := grid.cell_counts()
-	var steer := _steer
-	var field_of := _field_of_cell
+	# Resampling runs in native Image code: the flow is upsampled to the density grid and the per-cell
+	# counts are blurred (half size and back, bilinear), so the steering has no 32- or 16-unit steps.
 	var gcols := grid.cols
 	var grows := grid.rows
+	var flow_img := Image.create_from_data(_fcols, _frows, false, Image.FORMAT_RGF, flow.to_byte_array())
+	flow_img.resize(gcols, grows, Image.INTERPOLATE_BILINEAR)
+	var flow_fine := flow_img.get_data().to_vector2_array()
+	var counts_f := PackedFloat32Array(Array(grid.cell_counts()))
+	var dens_img := Image.create_from_data(gcols, grows, false, Image.FORMAT_RF, counts_f.to_byte_array())
+	dens_img.resize((gcols + 1) / 2, (grows + 1) / 2, Image.INTERPOLATE_BILINEAR)
+	dens_img.resize(gcols, grows, Image.INTERPOLATE_BILINEAR)
+	var dens := dens_img.get_data().to_float32_array()
+	density = dens
+	var steer := _steer
 	for gy in grows:
 		var row := gy * gcols
+		var up_off := -gcols if gy > 0 else 0
+		var down_off := gcols if gy < grows - 1 else 0
 		for gx in gcols:
 			var c := row + gx
-			var left := counts[c - 1] if gx > 0 else counts[c]
-			var right := counts[c + 1] if gx < gcols - 1 else counts[c]
-			var up := counts[c - gcols] if gy > 0 else counts[c]
-			var down := counts[c + gcols] if gy < grows - 1 else counts[c]
-			steer[c] = flow[field_of[c]] + Vector2(float(left - right), float(up - down)) * SEPARATION
+			var left := dens[c - 1] if gx > 0 else dens[c]
+			var right := dens[c + 1] if gx < gcols - 1 else dens[c]
+			steer[c] = flow_fine[c] + Vector2(left - right, dens[c + up_off] - dens[c + down_off]) * SEPARATION
 
 
 func _move_agents() -> void:

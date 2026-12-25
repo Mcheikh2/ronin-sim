@@ -376,6 +376,9 @@ static func _fill_tail(col: Variant, def: Variant, from: int) -> void:
 			return
 	elif def == 0:
 		return
+	if from == 0:
+		col.fill(def)
+		return
 	for k in range(from, col.size()):
 		col[k] = def
 

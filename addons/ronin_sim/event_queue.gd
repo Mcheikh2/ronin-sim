@@ -237,42 +237,59 @@ func hash_into(h: RoninStateHash, section_name: StringName) -> void:
 	h.add_i32(_free)
 
 
-func _less(x: int, y: int) -> bool:
-	if _t[x] != _t[y]:
-		return _t[x] < _t[y]
-	if _p[x] != _p[y]:
-		return _p[x] < _p[y]
-	return _s[x] < _s[y]
-
+# The heap compares (tick, priority, seq) inline: a GDScript method call per comparison made pops about
+# three times slower (measured, docs/BENCHMARKS.md). seq is unique, so two keys are never equal.
 
 func _sift_up(i: int) -> void:
-	var slot := _heap[i]
+	var heap := _heap
+	var tt := _t
+	var pp := _p
+	var ss := _s
+	var slot := heap[i]
+	var t := tt[slot]
+	var p := pp[slot]
+	var s := ss[slot]
 	while i > 0:
 		var parent := (i - 1) >> 1
-		var ps := _heap[parent]
-		if not _less(slot, ps):
+		var ps := heap[parent]
+		var pt := tt[ps]
+		if pt < t or (pt == t and (pp[ps] < p or (pp[ps] == p and ss[ps] < s))):
 			break
-		_heap[i] = ps
+		heap[i] = ps
 		i = parent
-	_heap[i] = slot
+	heap[i] = slot
 
 
 func _sift_down(i: int) -> void:
-	var n := _heap.size()
-	var slot := _heap[i]
+	var heap := _heap
+	var tt := _t
+	var pp := _p
+	var ss := _s
+	var n := heap.size()
+	var slot := heap[i]
+	var t := tt[slot]
+	var p := pp[slot]
+	var s := ss[slot]
 	while true:
 		var l := 2 * i + 1
 		if l >= n:
 			break
 		var best := l
+		var bs := heap[l]
 		var r := l + 1
-		if r < n and _less(_heap[r], _heap[l]):
-			best = r
-		if not _less(_heap[best], slot):
+		if r < n:
+			var rs := heap[r]
+			var rt := tt[rs]
+			var lt := tt[bs]
+			if rt < lt or (rt == lt and (pp[rs] < pp[bs] or (pp[rs] == pp[bs] and ss[rs] < ss[bs]))):
+				best = r
+				bs = rs
+		var bt := tt[bs]
+		if not (bt < t or (bt == t and (pp[bs] < p or (pp[bs] == p and ss[bs] < s)))):
 			break
-		_heap[i] = _heap[best]
+		heap[i] = bs
 		i = best
-	_heap[i] = slot
+	heap[i] = slot
 
 
 func _pop_root() -> void:
