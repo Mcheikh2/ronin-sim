@@ -181,9 +181,15 @@ static func write_file(path: String, bytes: PackedByteArray) -> Error:
 	if werr != OK:
 		DirAccess.remove_absolute(tmp)
 		return werr
-	if FileAccess.file_exists(path):
+	# Rename over the old file directly. The engine's rename replaced an existing file on Windows (checked
+	# on 4.5.1), and on Linux and macOS it is the system rename(), which replaces the target in one step
+	# (not tested here). Deleting the old file first would open a moment with no snapshot at all, so that
+	# is only the fallback for a rename that refuses to overwrite.
+	var err := DirAccess.rename_absolute(tmp, path)
+	if err != OK and FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
-	return DirAccess.rename_absolute(tmp, path)
+		err = DirAccess.rename_absolute(tmp, path)
+	return err
 
 
 ## Read a whole file; empty on failure.

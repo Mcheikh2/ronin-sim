@@ -80,7 +80,8 @@ func next_float() -> float:
 	return float(next_u32()) * _INV_2_32
 
 
-## Uniform float in [lo, hi).
+## Uniform float in [lo, hi). Rounding can still give exactly [param hi]: when the result is stored in a
+## 32-bit float (a [Vector2] or a PackedFloat32Array), or when [param lo] is large next to the span.
 func range_float(lo: float, hi: float) -> float:
 	return lo + (hi - lo) * next_float()
 
@@ -110,6 +111,8 @@ func shuffle_i32(items: PackedInt32Array) -> void:
 
 ## Write [param count] uniform floats in [lo, hi) into [param out] starting at [param from]. The PCG step is
 ## inlined: roughly three times as fast as calling [method next_float] in a loop (docs/BENCHMARKS.md, section 6).
+## The values are stored as 32-bit floats, and rounding to 32 bits can give exactly [param hi] (for [0, 1),
+## any draw from 0xFFFFFF80 up, about 1 in 2^25).
 func fill_floats(out: PackedFloat32Array, from: int, count: int, lo: float, hi: float) -> void:
 	if out.size() < from + count:
 		out.resize(from + count)

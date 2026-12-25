@@ -57,7 +57,10 @@ useful.
    `atan2`, `exp`, `log` and `pow` come from the platform's maths library and may differ in the last bit
    between systems. The demo simulation uses only the five exact operations, plus the native resampling
    described below. Its directions come from finite differences of a hashed value-noise potential, and its
-   lengths from `Vector2.length()`, which is a square root.
+   lengths from `Vector2.length()`, which is a square root. One caveat (added in review): `Vector2.length()`
+   is compiled C++ (`sqrt(x * x + y * y)`), so the fused multiply-add risk described under
+   [native code](#native-code-in-the-demo) applies to it as well. Arithmetic written out in GDScript runs one
+   operation at a time and cannot be fused. This was not compared across platforms either.
 6. **No clocks in the step.** `Time.get_ticks_usec()`, `OS.get_unix_time()` and frame counters may decide
    *when* to run a tick, never *what* the tick computes.
 7. **Keep presentation out of the state.** Interpolated positions, camera state and the HUD are derived from

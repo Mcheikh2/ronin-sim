@@ -76,17 +76,25 @@ func reset() -> void:
 
 ## Accumulate [param delta] seconds and return how many ticks are due now (at most
 ## [member max_steps_per_frame]). The caller runs that many ticks. Excess whole ticks are dropped.
+## Frame times that are not positive and finite (after [member time_scale]) are ignored.
 func consume(delta: float) -> int:
-	if paused or delta <= 0.0:
+	var add := delta * time_scale * float(ticks_per_second)
+	# Only a positive, finite amount of time is accumulated: a single NaN or infinite frame time or time
+	# scale would otherwise poison the accumulator for good.
+	if paused or not (add > 0.0) or not is_finite(add):
 		steps_last_frame = 0
 		return 0
-	_acc_ticks += delta * time_scale * float(ticks_per_second)
-	var due := int(floor(_acc_ticks + EPSILON_TICKS))
-	_acc_ticks = maxf(0.0, _acc_ticks - float(due))
-	if due > max_steps_per_frame:
-		dropped_seconds += float(due - max_steps_per_frame) * tick_seconds
+	_acc_ticks += add
+	# Whole ticks are counted as a float, so a huge backlog cannot overflow the conversion to int.
+	var whole := floorf(_acc_ticks + EPSILON_TICKS)
+	_acc_ticks = maxf(0.0, _acc_ticks - whole)
+	var due: int
+	if whole > float(max_steps_per_frame):
+		dropped_seconds += (whole - float(max_steps_per_frame)) * tick_seconds
 		frames_limited += 1
 		due = max_steps_per_frame
+	else:
+		due = int(whole)
 	alpha = clampf(_acc_ticks, 0.0, 1.0 - EPSILON_TICKS)
 	ticks_issued += due
 	steps_last_frame = due

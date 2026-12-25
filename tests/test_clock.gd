@@ -80,6 +80,23 @@ func test_simulation_result_is_independent_of_frame_rate() -> void:
 	check(sums[0] == sums[1] and sums[1] == sums[2], "identical result for 30 Hz, 144 Hz and jittery frames")
 
 
+func test_bad_frame_times_are_ignored() -> void:
+	# Regression found in review (2026-12-25): one NaN or infinite delta poisoned the accumulator for good,
+	# and every later consume() returned -2^63.
+	var clock := RoninClock.new(30, 4)
+	for bad: float in [NAN, INF, -INF, -1.0]:
+		check_eq(clock.consume(bad), 0, "consume(%s) issues no ticks" % bad)
+	check_eq(clock.consume(1.0 / 30.0), 1, "the next normal frame gives one tick")
+	check_eq(clock.ticks_issued, 1, "ticks_issued is still exact")
+	clock.time_scale = INF
+	check_eq(clock.consume(1.0 / 30.0), 0, "an infinite time scale is ignored too")
+	clock.time_scale = 1.0e300
+	check_eq(clock.consume(1.0), 4, "a huge finite backlog is capped, not overflowed")
+	clock.time_scale = 1.0
+	check_eq(clock.consume(1.0 / 30.0), 1, "and the clock carries on")
+	check_eq(clock.ticks_issued, 6, "1 + 4 + 1 ticks issued")
+
+
 func test_tick_conversions() -> void:
 	var clock := RoninClock.new(50)
 	check_near(clock.tick_seconds, 0.02, 1e-12, "tick_seconds")
