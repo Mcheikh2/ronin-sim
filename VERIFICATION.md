@@ -451,3 +451,18 @@ was left running. Two Godot processes seen on the machine belonged to another ag
 server was started and no port used. The scratch folder `.wave3/` (the copies of 0.1.0 and of Beyond Earth,
 logs, exports and measurement files) is deleted at the end; every number above that came from it is copied
 here.
+
+### Release files (`../../builds/ronin-sim/`, 0.2.0)
+
+| Check | Result |
+|---|---|
+| `sha256sum -c SHA256SUMS.txt` | every file OK |
+| built from the final commit | `BUILD.txt` names `3ebb50e`, the wave-3 release commit; both `git archive` commands, run again into a scratch folder, give byte-identical archives |
+| `ronin-sim-0.2.0-addon.zip` unzipped into an empty project (`config_version=5`, one-thread import), then `--import` with a new Godot home | exit 0, no error lines, 13 global classes registered; `addons/ronin_sim/` holds 29 files, `LICENSE.md` and `THIRD_PARTY_NOTICES.md` among them |
+| `ronin-sim-0.2.0-source.zip` unzipped into an empty folder (149 files), then `--import` and the tests with a new Godot home | import exit 0, no error lines; tests exit 0: **83 passed, 0 failed, 0 skipped in 4,753 ms** |
+
+SHA-256: `ronin-sim-0.2.0-addon.zip` `5e8210e078285a3bae0734a0482c96b486ab3e76b3e3fd19bcbe1ea72df086e7`, `ronin-sim-0.2.0-source.zip` `331b152a48ef7fe89156a6d4402ca9de085bb917edccfde8aaeed18ed342e866`.
+
+This subsection and the manifest's build block are committed on top of `3ebb50e`. That commit changes records
+only, so the release files stay those of `3ebb50e`: the source archive does not contain this subsection, and
+the addon archive holds only `addons/ronin_sim/`, which the commit does not touch.
