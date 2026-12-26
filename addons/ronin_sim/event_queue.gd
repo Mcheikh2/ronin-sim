@@ -202,6 +202,19 @@ func read_from(snap: RoninSnapshot, prefix: String) -> Error:
 		seen[slot] = 1
 	if pending != snap.get_int(StringName(prefix + "pending"), -1):
 		return ERR_INVALID_DATA
+	# The heap must be in (tick, priority, seq) order and every queued seq below the saved counter (new
+	# events take theirs from it). Until 0.2.0 a file with a valid checksum but another order was restored
+	# as it was, and its events then came out in the wrong order. A missing counter reads as 0, as in 0.1.0:
+	# fine for an empty queue, and below every queued event's seq otherwise (so rejected).
+	var seq := snap.get_int(StringName(prefix + "seq"))
+	for slot in heap:
+		if s[slot] < 0 or s[slot] >= seq:
+			return ERR_INVALID_DATA
+	for i in range(1, heap.size()):
+		var c := heap[i]
+		var q := heap[(i - 1) >> 1]
+		if not (t[q] < t[c] or (t[q] == t[c] and (p[q] < p[c] or (p[q] == p[c] and s[q] < s[c])))):
+			return ERR_INVALID_DATA
 	_t = t
 	_p = p
 	_s = s
@@ -213,7 +226,7 @@ func read_from(snap: RoninSnapshot, prefix: String) -> Error:
 	_state = st
 	_heap = heap
 	_free = fr
-	_seq = snap.get_int(StringName(prefix + "seq"))
+	_seq = seq
 	_pending = pending
 	popped_total = snap.get_int(StringName(prefix + "popped"))
 	return OK

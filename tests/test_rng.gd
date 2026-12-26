@@ -156,3 +156,31 @@ func test_shuffle_is_deterministic_permutation() -> void:
 	var ints_sorted := ints.duplicate()
 	ints_sorted.sort()
 	check_eq(ints_sorted, PackedInt32Array(range(20)), "shuffle_i32 permutes")
+
+
+# Wave 3: next_int(bound) above 2^32 computed a negative rejection threshold and returned only values below
+# 2^32. Bounds up to 2^32 keep their 0.1.0 sequences (pinned by the reference tests above).
+func test_next_int_above_two_to_the_32() -> void:
+	var r := RoninRng.new(77)
+	var bound := 1 << 40
+	var high := 0
+	var bad := 0
+	for k in 2000:
+		var v := r.next_int(bound)
+		if v < 0 or v >= bound:
+			bad += 1
+		if v >= 1 << 32:
+			high += 1
+	check_eq(bad, 0, "values outside [0, 2^40)")
+	# 2000 draws below 2^32 out of 2^40 would happen with probability (2^-8)^2000.
+	check(high > 1900, "values above 2^32 come out (%d of 2000)" % high)
+	var odd := (1 << 62) + 12345
+	var r2 := RoninRng.new(3)
+	var ok := true
+	for k in 200:
+		var v := r2.next_int(odd)
+		ok = ok and v >= 0 and v < odd
+	check(ok, "a bound near 2^62 stays in range")
+	var a := RoninRng.new(5)
+	var b := RoninRng.new(5)
+	check_eq(a.next_int(1 << 32), b.next_u32(), "a bound of exactly 2^32 is one plain draw, as before")

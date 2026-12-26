@@ -56,13 +56,28 @@ func next_u32() -> int:
 	return ((xorshifted >> rot) | (xorshifted << ((32 - rot) & 31))) & MASK32
 
 
-## Uniform int in [0, bound) without modulo bias (PCG's rejection method). [param bound] in [1, 2^32].
+## Uniform int in [0, bound) without modulo bias (PCG's rejection method). A bound up to 2^32 takes one
+## 32-bit draw per try, so those sequences are the ones of 0.1.0. A larger bound takes two draws per try
+## (63 random bits); until 0.2.0 it returned only values below 2^32. A bound of 1 or less returns 0.
 func next_int(bound: int) -> int:
 	if bound <= 1:
 		return 0
+	if bound > 0x100000000:
+		return _next_int_wide(bound)
 	var threshold := (0x100000000 - bound) % bound
 	while true:
 		var r := next_u32()
+		if r >= threshold:
+			return r % bound
+	return 0
+
+
+# next_int for a bound above 2^32: 63 bits from two draws ((a << 31) | (b >> 1)), and the rejection
+# threshold 2^63 mod bound written without overflow (0x7FFF... - bound + 1 is 2^63 - bound).
+func _next_int_wide(bound: int) -> int:
+	var threshold := (0x7FFFFFFFFFFFFFFF - bound + 1) % bound
+	while true:
+		var r := (next_u32() << 31) | (next_u32() >> 1)
 		if r >= threshold:
 			return r % bound
 	return 0

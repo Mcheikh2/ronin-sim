@@ -4,6 +4,16 @@ extends RefCounted
 
 var failures: PackedStringArray = PackedStringArray()
 var checks: int = 0
+## Fragments of errors the running test raises on purpose (see [method expect_error]). Reset by the runner
+## before each test.
+var expected_errors: PackedStringArray = PackedStringArray()
+
+
+## Declares that the running test raises an engine error containing [param fragment] on purpose (a refusal
+## under test): the runner then does not fail the test for it, and fails it if no such error came. Each
+## call matches one error. Added in wave 3 with the refusals that replaced the asserts.
+func expect_error(fragment: String) -> void:
+	expected_errors.append(fragment)
 
 
 func check(condition: bool, what: String) -> bool:

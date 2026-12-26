@@ -30,7 +30,11 @@ var _best_i: PackedInt32Array = PackedInt32Array()
 
 
 func _init(bounds: Rect2, cell: float, initial_items: int = 0) -> void:
-	assert(cell > 0.0 and bounds.size.x > 0.0 and bounds.size.y > 0.0, "RoninLinkedGrid: empty bounds or cell")
+	# Until 0.2.0 an assert, which release builds strip: there a zero cell made every index infinite.
+	if not (cell > 0.0 and bounds.size.x > 0.0 and bounds.size.y > 0.0):
+		push_error("RoninLinkedGrid: empty bounds or cell (bounds %s, cell %s); using one cell, so queries stay correct but scan every item" % [bounds, cell])
+		bounds = Rect2(bounds.position, Vector2.ONE)
+		cell = 1.0
 	origin = bounds.position
 	cell_size = cell
 	_inv_cell = 1.0 / cell
@@ -109,7 +113,10 @@ func move(item: int, p: Vector2) -> bool:
 	return true
 
 
-## Move items 0..n-1 to points[0..n-1] (inserting those not present). Returns how many changed cell.
+## Move items 0..n-1 to points[0..n-1] (inserting those not present) and remove items n and above, so the
+## grid holds exactly the first n points, as [method RoninGrid.rebuild] does. Returns how many changed cell
+## (removed items not counted). Until 0.2.0 items n and above stayed where they were and queries kept
+## returning them (an entity table that shrank left its dead entities in the grid).
 func update_all(points: PackedVector2Array, n: int) -> int:
 	if n > _cell.size():
 		_reserve(n)
@@ -147,6 +154,12 @@ func update_all(points: PackedVector2Array, n: int) -> int:
 			item_count += 1
 		_link(i, c)
 		moved += 1
+	if item_count > n:
+		for i in range(n, _cell.size()):
+			if _cell[i] >= 0:
+				_unlink(i)
+				_cell[i] = -1
+				item_count -= 1
 	relinked_last_update = moved
 	return moved
 
@@ -176,9 +189,31 @@ func query_radius(center: Vector2, radius: float, out: PackedInt32Array) -> int:
 	return out.size()
 
 
+## Number of items within [param radius] of [param center] (edges inclusive), without building a list.
+## Until 0.2.0 it filled a new array on every call (query_radius into a temporary).
 func count_radius(center: Vector2, radius: float) -> int:
-	var tmp := PackedInt32Array()
-	return query_radius(center, radius, tmp)
+	var r2 := radius * radius
+	var x0 := clampi(int(floor((center.x - radius - origin.x) * _inv_cell)), 0, cols - 1)
+	var x1 := clampi(int(floor((center.x + radius - origin.x) * _inv_cell)), 0, cols - 1)
+	var y0 := clampi(int(floor((center.y - radius - origin.y) * _inv_cell)), 0, rows - 1)
+	var y1 := clampi(int(floor((center.y + radius - origin.y) * _inv_cell)), 0, rows - 1)
+	var cx := center.x
+	var cy := center.y
+	var head := _head
+	var nxt := _next
+	var pos := _pos
+	var found := 0
+	for gy in range(y0, y1 + 1):
+		for gx in range(x0, x1 + 1):
+			var it := head[gy * cols + gx]
+			while it >= 0:
+				var p := pos[it]
+				var dx := p.x - cx
+				var dy := p.y - cy
+				if dx * dx + dy * dy <= r2:
+					found += 1
+				it = nxt[it]
+	return found
 
 
 func query_rect(rect: Rect2, out: PackedInt32Array) -> int:

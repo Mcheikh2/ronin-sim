@@ -268,3 +268,79 @@ These were made by the independent reviewer, not by the builder. The evidence is
 * No export templates, so no export; an addon is used from source anyway. `builds/ronin-sim/` has
   `ronin-sim-addon.zip` (the `addons/ronin_sim/` folder) and `ronin-sim-source.zip` (`git archive` of
   the final commit), with LICENSE, THIRD_PARTY_NOTICES.md, `SHA256SUMS.txt` and `BUILD.txt`.
+
+## Wave 3 (2026-12-26)
+
+### D30. The release is 0.2.0, not 0.1.1
+
+* Every rebuilt package gets a new version (studio decision D-026). Some calls behave differently now
+  (refusals instead of debug-only asserts, `next_int` above 2^32, `update_all` removing items past `n`), and
+  the CHANGELOG says "until 1.0, minor versions may break the API", so this is a minor version. Formats and
+  the results of correct calls are unchanged; CHANGELOG.md has a migration section.
+
+### D31. Mistakes are refused with an error and ignored, in every build
+
+* The nine `assert()` checks vanished in release builds, where the bad data then went on (a duplicate section
+  made the whole snapshot unreadable). Each is now a `push_error` naming the call and what was kept, and the
+  call returns without changing anything. The methods keep their signatures (most return nothing), so no
+  caller has to change; the error shows in the console and in tests through the engine's logger.
+* The test base class gained `expect_error(fragment)`, so a test can provoke a refusal on purpose and still
+  fail when the error does not come.
+
+### D32. A grid with empty bounds or no cell size falls back to one cell
+
+* A constructor cannot fail in GDScript. One cell of size 1 at the given position keeps every query correct
+  (each scans all items) instead of dividing by zero or indexing an empty array, and the error says so.
+
+### D33. `next_int` keeps its 0.1.0 sequences up to 2^32
+
+* Bounds up to 2^32 still take one 32-bit draw per try, so every existing sequence (all list-size bounds) is
+  unchanged. Larger bounds take two draws, 63 bits, with the rejection threshold 2^63 mod bound written
+  without overflow. The alternative, 64-bit draws for every bound, would have changed every game's numbers.
+
+### D34. The licence file in the addon keeps its name `LICENSE.md`
+
+* The two games that carry 0.1.0 (Kingdoms, Beyond Earth) cite `addons/ronin_sim/LICENSE.md` in their
+  notices. The file has the same MIT text as the root `LICENSE`. The addon now also carries
+  `THIRD_PARTY_NOTICES.md`, so the folder alone has both.
+
+### D35. The Windows export preset is committed
+
+* `export_presets.cfg` was git-ignored. The workspace's `tools/godot-export.sh` needs the preset in the
+  project and asks for it to be committed; it is what showed the asserts' release behaviour: the test suite
+  in a release export of 0.1.0 failed 9 of the 10 new library tests, and 0.2.0 passed all. The preset
+  excludes `scratch/`, `.wave2/`, `.wave3/` and the manifest.
+
+### D36. The test runner runs on the first frame
+
+* In `SceneTree._initialize()` the root window is not yet in the tree, so a scene added there gets no
+  `_ready`. The demo tests need it; the suites now run from the first `_process` call. Nothing else changed
+  for the existing suites.
+
+### D37. A new recording clears the demo's verdict; a check already running still reports
+
+* The verdict describes the recording it checked, which F9 and the rollover replace, so `_start_recording`
+  drops it. A check that is still running re-simulates the frozen copy taken when V was pressed, so its
+  verdict stays true for what was asked, and it is shown when it ends.
+
+### D38. The version lives in the docs and the archive names, not in a new manifest field
+
+* The manifest schema (CONVENTIONS section 3) has no version field, and it must stay exactly in that schema.
+  The version is in `addons/ronin_sim/README.md`, the CHANGELOG, the manifest's status note and build
+  artifact, and the archive names (`ronin-sim-0.2.0-addon.zip`).
+
+### D39. A queue saved without its insertion counter still loads when it is empty
+
+* The heap check of 0.2.0 compares every queued event's sequence number with the saved counter `seq`. A
+  snapshot written without that section (by hand, or by a tool that rebuilds sections) reads it as 0, as
+  0.1.0 did: an empty queue then loads as before, and a queue with events is rejected, because every queued
+  event's sequence number must be below the counter (new events take theirs from it) and none is below 0.
+  A first draft read a missing counter as -1, which refused even an empty queue that 0.1.0 accepted;
+  `test_restore_without_the_counter_section` pins the rule.
+
+### D40. Reports are written only outside an exported build
+
+* In a release export `res://` is the exported pack, and a write to `res://tests/last-run.txt` or
+  `res://benchmarks/results/` lands in the working folder instead: a run of the exported suite from the
+  repository folder replaced the committed report. `tests/run_tests.gd` and `benchmarks/run_benchmarks.gd`
+  now only print when `OS.has_feature("template")`.

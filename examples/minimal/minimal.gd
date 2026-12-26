@@ -33,8 +33,9 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		_pending_push = get_local_mouse_position()
+	# Left button only (the wheel also sends pressed button events), at the click's own position.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_pending_push = (make_input_local(event) as InputEventMouseButton).position
 
 
 func _step() -> void:

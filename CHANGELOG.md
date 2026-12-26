@@ -6,6 +6,74 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.2.0] - 2026-12-26
+
+Wave 3 (the hygiene pass before the games adopt the addon) and everything that was listed as unreleased
+after 0.1.0. Saves, snapshots, replays and checksums made with 0.1.0 stay valid: neither format changed.
+
+### Migration from 0.1.0
+
+* `RoninRng.next_int(bound)` for a bound above 2^32 now takes two 32-bit draws per try and can return any
+  value below the bound. 0.1.0 returned only values below 2^32 for such bounds. Bounds up to 2^32 give the
+  same numbers as before, so `range_int` over spans up to 2^32 and every list-size bound are unchanged.
+  The two draws cost time: 1.5 to 1.7 µs per call for `next_int(2^40)` against 0.65 to 0.79 µs in 0.1.0
+  (`benchmarks/measure_wave3.gd`, busy machine).
+* Nine argument checks were `assert()` calls, which release builds strip. They are now refusals with an
+  engine error (`push_error`) in every build, and the call is ignored:
+  a second `RoninEntities.add_column` with an existing name (the first column and its data are kept); a
+  duplicate, empty or over-long (more than 65,535 UTF-8 bytes) `RoninSnapshotWriter` section name (the
+  section is not written); `RoninReplay.record_inputs` for a tick before the last recorded one;
+  `RoninReplay.record_checksum` for a tick that does not increase, or with a section digest count that
+  differs from the replay's section names; `RoninStateHash.section()` and `add_*` after `digest()`.
+  `RoninGrid` and `RoninLinkedGrid` built with empty bounds or a cell size of 0 or less report an error and
+  fall back to one cell of size 1, so queries stay correct (and scan every item). In a release build 0.1.0
+  went on with the bad data: the duplicate column replaced the first one, the duplicate section made the
+  whole snapshot unreadable, the out-of-order records were stored (VERIFICATION.md, "Wave 3": the same
+  tests in a release export fail on 0.1.0 and pass on 0.2.0).
+* `RoninLinkedGrid.update_all(points, n)` removes items `n` and above that were in the grid. 0.1.0 left them
+  in, at their old positions.
+
+### Fixed
+
+* `RoninEventQueue.read_from` rejects a queue whose heap is out of order or whose saved insertion counter
+  is not above every queued event's; `RoninReplay.from_bytes` rejects input offsets that do not start at 0
+  or go back, and input or checksum ticks that do not increase. A crafted file with a valid checksum could
+  pass the structural checks before.
+* `RoninLinkedGrid.count_radius` counts without building an array (it filled a temporary array per call):
+  34 to 36 µs per query of radius 40 among 20,000 items, against 39 to 49 µs in 0.1.0.
+* `RoninSnapshot.from_bytes` keeps one copy of the payload and hashes the header and that copy in two steps;
+  0.1.0 copied the payload a second time only to hash it. A 16 MiB snapshot: peak static memory during the
+  parse 64 MiB before, 32 MiB after; the parse was faster in each of three alternating rounds (medians of
+  5 parses: 52.5 to 68.8 ms before, 28.1 to 52.3 ms after, on a busy machine; `benchmarks/measure_wave3.gd`).
+* Demo: after F9 or a recording rollover the previous recording's verdict stayed on the HUD; it is cleared
+  when a new recording starts. "1 shocks" and "1 gusts" read in the singular. The probe ring and the shock
+  wave are drawn inside the field's clip, so a ring near the edge stops at the frame.
+* Example 5 (`examples/minimal`) pushed the dots from the viewport's mouse position on any pressed button,
+  the mouse wheel included; it now pushes on the left button only, from the click's own position.
+* Run from a release export, `tests/run_tests.gd` and `benchmarks/run_benchmarks.gd` wrote their reports into
+  the working folder (`res://` is the exported pack there): a run from the repository folder replaced
+  `tests/last-run.txt`. In an exported build they now only print (decision D40).
+
+### Added
+
+* `addons/ronin_sim/THIRD_PARTY_NOTICES.md`, so a game that copies only the addon folder keeps the notices
+  beside `LICENSE.md`; the release archive `ronin-sim-0.2.0-addon.zip` holds both.
+* Tests: 15 new (83 in all). Of the 11 library tests, 9 fail on the 0.1.0 code in a debug run. The
+  duplicate-column refusal fails only in a release export, because the debug assert stops the call; there 9
+  of the first 10 failed (the counter test below was written after that run). The `count_radius`
+  equivalence test guards the rewrite. The 4 demo tests fail on the 0.1.0 demo. The last one,
+  `test_restore_without_the_counter_section`, keeps 0.1.0 files loadable: an empty queue saved without its
+  insertion counter still loads (the counter reads as 0, as in 0.1.0), and queued events without it are
+  rejected.
+  `tests/test_demo.gd` instances the demo and the minimal example; the runner now runs on the first frame,
+  so those scenes get their `_ready`. `expect_error()` in the test base class, for the refusals.
+* `export_presets.cfg` with a "Windows Desktop" preset (committed; it was git-ignored), used to run the test
+  suite inside a release export.
+* `benchmarks/measure_wave3.gd`: the before and after measurements of this release.
+* Demo capture 12 (the probe at the right edge) and capture 13 (the test suite).
+
 ### Changed (wave 2, 2026-12-25)
 
 * README: plain `godot` commands instead of the build machine's `"$GODOT"`.

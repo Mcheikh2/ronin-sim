@@ -1,7 +1,28 @@
 # Ronin Sim: status
 
-Updated: 2026-12-25. Version 0.1.0 plus the review fixes (CHANGELOG, Unreleased). Status: **usable**. It has
-been checked on one platform only; see below.
+Updated: 2026-12-26. Version 0.2.0 (CHANGELOG). Status: **usable**. It has been checked on one platform only;
+see below.
+
+## Wave 3 (2026-12-26): release 0.2.0
+
+* The nine debug-only asserts are refusals with an engine error in every build. Proof in a release
+  export (`tools/godot-export.sh`, the committed "Windows Desktop" preset): the test suite of this release run
+  inside a release export of 0.1.0 failed 9 of the 10 new library tests; inside a release export of 0.2.0
+  all 78 then present passed. The final suite of 83 also passes in a release export (VERIFICATION.md).
+* Restore checks: an event heap out of order and replay offsets or ticks that do not increase are rejected.
+* Run from a release export, the test runner and the benchmark no longer write their reports into the
+  working folder (a run from the repository folder replaced `tests/last-run.txt`).
+* `next_int` above 2^32 returns the whole range; `update_all` removes items past `n`; `count_radius` builds
+  no array (34 to 36 µs per query against 39 to 49 µs); `from_bytes` keeps one payload copy (a 16 MiB parse
+  peaks at 32 MiB instead of 64 MiB, and was faster in each of three alternating rounds: 28 to 52 ms against
+  53 to 69 ms on a busy machine).
+* Demo: the previous verdict is cleared by F9 and the rollover; "1 shock"; the probe ring is clipped to
+  the field. Example 5 pushes on a left click at the click's position. Captures 01 to 08 were made again,
+  plus 12 (probe at the edge) and 13 (tests).
+* `addons/ronin_sim/` now holds `LICENSE.md` and `THIRD_PARTY_NOTICES.md`; the release archives are
+  `builds/ronin-sim/ronin-sim-0.2.0-addon.zip` and `-source.zip`.
+* Tests: 83 passed, 0 failed (15 new). [docs/ADOPTION.md](docs/ADOPTION.md) is the step-by-step guide for the
+  seven games of wave 3.
 
 ## Independent review (2026-12-25)
 
@@ -67,17 +88,18 @@ density contour overlay and a mono HUD. A scripted tour drove it through real in
 * Only Windows 11 x86-64 with the official Godot 4.5.1 editor build was used. Linux, macOS, mobile, web,
   double-precision builds and other Godot versions are untested.
 * Determinism across machines is unverified. No checksum has been compared across machines.
-* There is no exported build and no release-build benchmark, because export templates are not installed here.
+* The test suite runs in a release export (Windows), but no benchmark was run in a release build.
 * The CI workflow (`.github/workflows/ci.yml`) is written but has never run, because the repository has no
   remote.
-* Memory use was not measured.
-* The minimal example's click was not exercised. The scene itself was captured in a window by the review.
+* Memory: measured for the minimal example (about 0.46 MiB of static memory after its `_ready`) and for a
+  16 MiB snapshot parse; not for the demo as a whole.
+* The minimal example's click is exercised by a test (handler and viewport input path), not by a person.
 * `write_file` replacing a file by rename, and the one-thread import setting, were checked on Windows only.
 
 ## Next steps
 
 1. Cross-platform determinism check, then a CI job that pins the replay example's checksum.
-2. Release-build benchmarks once export templates are available.
+2. Release-build benchmarks (export templates are in the workspace since 2026-12-25; not run yet).
 3. A GDScript resampling path for the demo field.
 4. Cheaper and batched despawn.
 

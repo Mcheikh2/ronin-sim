@@ -370,3 +370,84 @@ release files stay those of `2321624`, which this section checked; the source ar
 is `git archive` of `2321624` and so does not contain this section, and the addon archive holds only
 the addon folder, which this commit does not touch. No release file was made again: a verifier does
 not change release files.
+
+## Wave 3 improvements (2026-12-26)
+
+Hygiene agent of wave 3 (roles: Godot engineer, release engineer, licence compliance engineer, developer
+experience engineer). Starting commit `86e1bd7` (0.1.0 with the review and wave-2 fixes); the result is
+release 0.2.0. The work ran in three sessions on 2026-12-25 and 2026-12-26. The first two were cut off before
+they committed; the third read their uncommitted changes line by line (the heap check against the sift order,
+the insertion counter's post-increment, the wide `next_int` arithmetic, the replay offset checks, the inline
+`count_radius` against `query_radius`), ran everything again and kept them. Every Godot run went through the
+isolation helper (`$GODOT_ISO`) and every windowed run through the GPU slot, with `TMP`, `TEMP` and `TMPDIR`
+in the git-ignored scratch folder `.wave3/`, which is deleted at the end.
+
+Saves, snapshots, replays and checksums made by 0.1.0 stay valid: neither format changed.
+
+### What changed, and why
+
+| Change | Why | Test |
+|---|---|---|
+| `addons/ronin_sim/THIRD_PARTY_NOTICES.md` beside the addon's `LICENSE.md` (kept under that name, decision D34) | a game that copies only the addon folder keeps the licence and the notices; the addon archive holds both | package check, "Release files" below |
+| The nine `assert()` argument checks are refusals with `push_error` in every build: duplicate column; duplicate, empty or over-long snapshot section name; replay inputs or checksums out of order; wrong checksum section count; adds after `digest()`; empty grid bounds or cell (one-cell fallback) | open low of the review: release builds strip asserts and went on with bad data | 5 tests; in a release export of 0.1.0 all 5 fail (below) |
+| `RoninEventQueue.read_from` rejects a heap out of order or an insertion counter not above every queued event's; an empty queue saved without the counter still loads (decision D39) | open low: a crafted file with a valid checksum passed the structural checks | `test_restore_rejects_a_heap_out_of_order`, `test_restore_without_the_counter_section` |
+| `RoninReplay.from_bytes` rejects input offsets that do not start at 0 or go back, and ticks that do not increase | the same open low, for replays | `test_crafted_replay_with_ticks_or_offsets_out_of_order_is_rejected` |
+| `RoninRng.next_int` above 2^32 takes two draws and covers the whole range | open low: such bounds only returned values below 2^32 | `test_next_int_above_two_to_the_32` |
+| `RoninLinkedGrid.update_all(points, n)` removes items `n` and above; `count_radius` counts without an array; `RoninSnapshot.from_bytes` keeps one payload copy | open lows of the review | `test_linked_grid_update_all_drops_items_past_n`, a `count_radius` equivalence test, measurements below |
+| Demo: the previous verdict is cleared when a recording starts; "1 shock", "1 gust"; probe ring and shock waves drawn inside the field's clip | open low (capture 08 of 0.1.0) | 3 tests in `tests/test_demo.gd`; captures 03, 08 and 12 |
+| Example 5 pushes on a left click only, from the click's position | open low: the click was never exercised; the handler pushed on any pressed button, the wheel included, from the viewport's mouse position | `test_minimal_example_pushes_on_a_left_click_at_its_position` |
+| The runner starts on the first frame (so the demo's scenes get `_ready`); `expect_error()` for the refusals | needed by the tests above | |
+| `tests/run_tests.gd` and `benchmarks/run_benchmarks.gd` write their reports only outside an exported build | found in this pass: in a release export `res://` writes land in the working folder, so a run from the repository folder replaced `tests/last-run.txt` | before and after below |
+| `export_presets.cfg` committed; `.gitignore` gains `/.wave3/` | `tools/godot-export.sh` needs the preset | the release runs below |
+| `addons/ronin_sim/README.md` 0.2.0; CHANGELOG with "Migration from 0.1.0"; README, API, STATUS; `docs/ADOPTION.md` rewritten; decisions D30 to D40; `benchmarks/measure_wave3.gd`; captures 01 to 08, 12 and 13 | the games of wave 3 follow the guide literally, so its claims were checked against their code (read only, at the commits named in it) | captures opened and checked |
+
+The changes of behaviour (refusals instead of asserts, `next_int` above 2^32, `update_all`) are in CHANGELOG
+"Migration from 0.1.0". No public name was removed.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| The final tests against the 0.1.0 library (scratch copy of `86e1bd7` with the new tests, demo and examples), debug editor binary | **74 passed, 9 failed**: the nine library tests of the table above. The duplicate-column refusal passes there, because the debug assert stops the call |
+| The same against 0.1.0 in a release export (first session, 00:30, before the counter test existed) | **69 passed, 9 failed**: 9 of the 10 new library tests failed, the duplicate column among them; the `count_radius` test, a guard for the rewrite, passed |
+| Working copy, 02:19: `bash "$GODOT_ISO" --headless --path . --import`, then the suite through `termshot` (capture 13) | import exit 0, no error lines; **83 passed, 0 failed, 0 skipped** in 6,249 ms |
+| Release export, 02:33: `bash "$RONIN_ROOT/tools/godot-export.sh" . "Windows Desktop" .wave3/export/final/RoninSim.exe release`, then `GODOT=<that exe> RONIN_GODOT_HOME=<scratch> bash "$GODOT_ISO" --headless -s res://tests/run_tests.gd` from the repository folder | export exit 0 (pack 530,956 bytes); **83 passed, 0 failed, 0 skipped** in 5,339 ms. The run replaced `tests/last-run.txt` with its own report (the defect above) |
+| Before the report fix, 02:36: the same exported build run from a scratch working folder that held files named like the reports, each containing the word `sentinel` (`tests/last-run.txt`, `tests/bench-last-run.txt`, `docs/benchmark-last-run.txt`, `benchmarks/results/quick.md` and `quick.json`), with the suite and then `benchmarks/run_benchmarks.gd -- --quick` | the run replaced `tests/last-run.txt`, `benchmarks/results/quick.md` and `quick.json` |
+| After the report fix, 02:39: the suite in the editor binary again (it writes `tests/last-run.txt`), a new release export (pack 531,084 bytes), its suite run from the repository folder, then the scratch-folder run as before | editor: **83 passed, 0 failed, 0 skipped**; release export: **83 passed, 0 failed, 0 skipped**; `tests/last-run.txt` has the same SHA-256 before and after the release run (`12010cf3a43be83a`...); in the scratch folder every file still reads `sentinel` |
+| Beyond Earth (scratch clone of `ronin-beyond-earth` at `95869d6`, which vendors Sim 0.1.x): `--import`, its `tests/run_tests.gd`, then the same with `addons/ronin_sim` replaced by 0.2.0 | with its own copy: 85 passed, 0 failed, 635 checks; with 0.2.0: import exit 0, no error lines, **85 passed, 0 failed, 635 checks** |
+| Kingdoms (scratch clone at `2e3c75e`) with Sim and WorldKit 0.2.0 in place | **59 passed, 0 failed, 0 skipped**; its valleys unchanged for seven seeds (WorldKit's VERIFICATION.md) |
+| `benchmarks/measure_wave3.gd` parts, 0.1.0 and 0.2.0 alternating, 02:2x | table below |
+
+### Measurements
+
+`benchmarks/measure_wave3.gd`, debug editor binary, one part per process, three rounds with 0.2.0 run first
+and 0.1.0 (the same script in the scratch copy of `86e1bd7`) right after, on a machine busy with other builds:
+
+| Part | 0.1.0 | 0.2.0 |
+|---|---|---|
+| `from_bytes` of a 16 MiB snapshot: peak static memory above the start | +64.0 MiB (each round) | +32.0 MiB (each round) |
+| `from_bytes`, median of 5 parses | 61.6 / 68.8 / 52.5 ms | 52.3 / 28.1 / 29.2 ms |
+| `count_radius`, 20,000 items, radius 40, median of 7 rounds of 2,000 | 43.1 / 48.7 / 39.2 µs | 34.3 / 35.8 / 34.4 µs |
+| `next_int(1000)`, median of 5 rounds of 1,000,000 | 673 / 762 / 677 ns | 831 / 746 / 755 ns |
+| `next_int(2^40)` | 650 / 792 / 673 ns (one draw, values below 2^32 only) | 1,561 / 1,524 / 1,665 ns (two draws, the whole range) |
+| minimal example, static memory after `_ready` / after 300 ticks | +463.0 / +471.0 KiB | +464.1 / +472.2 KiB |
+
+The two draws make `next_int` above 2^32 about twice as slow; below 2^32 the path is the same as 0.1.0's
+apart from one comparison, and the differences there are within the machine's noise.
+
+### Still open
+
+| Severity | Issue |
+|---|---|
+| medium | Determinism across machines, operating systems and CPUs is unverified: one Windows machine and one Godot 4.5.1 binary (the editor build and a release export). Needs another machine or a CI runner, which only the user can provide (no remote is configured, by rule). |
+| low | `write_file`'s rename-over and the one-thread import fix were checked on Windows only; the CI workflow has never run. |
+| low | No release-build benchmark yet; the memory use of a running simulation is not measured. |
+| low | `RoninRng.next_int(bound)` returns 0 for a bound of 1 or less instead of reporting an error (documented). |
+
+### Processes and scratch
+
+Every Godot process of this pass was a foreground or background job with a timeout that exited by itself; none
+was left running. Two Godot processes seen on the machine belonged to another agent and were not touched. No
+server was started and no port used. The scratch folder `.wave3/` (the copies of 0.1.0 and of Beyond Earth,
+logs, exports and measurement files) is deleted at the end; every number above that came from it is copied
+here.

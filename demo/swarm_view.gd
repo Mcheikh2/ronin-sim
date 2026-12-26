@@ -44,6 +44,7 @@ var _cells: int = 1
 var _knn: PackedInt32Array = PackedInt32Array()
 var _pending_shocks: Array[Dictionary] = []
 var _overlay: Node2D
+var _marks: Node2D
 
 
 func setup(sim: SwarmSim) -> void:
@@ -94,6 +95,11 @@ func setup(sim: SwarmSim) -> void:
 	_dots_mat.set_shader_parameter("ink", SwarmPalette.INK)
 	_dots.material = _dots_mat
 	_clip.add_child(_dots)
+	# The probe and the shock waves are drawn inside the clip as well, so a ring near the edge stops at the
+	# frame. The ruler, the frame and the pending-shock labels stay outside it, on the overlay.
+	_marks = Node2D.new()
+	_marks.draw.connect(_draw_marks)
+	_clip.add_child(_marks)
 	_overlay = Node2D.new()
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
@@ -130,6 +136,7 @@ func upload() -> void:
 	upload_usec = Time.get_ticks_usec() - t0
 	_update_probe()
 	_overlay.queue_redraw()
+	_marks.queue_redraw()
 
 
 func set_alpha(a: float) -> void:
@@ -162,6 +169,7 @@ func _update_probe() -> void:
 
 func _process(_delta: float) -> void:
 	_overlay.queue_redraw()
+	_marks.queue_redraw()
 
 
 func _draw_overlay() -> void:
@@ -199,8 +207,13 @@ func _draw_overlay() -> void:
 		o.draw_rect(Rect2(p + Vector2(22, -16), Vector2(lw + 8, 15)), SwarmPalette.RULE_STRONG, false, 1.0)
 		o.draw_string(font, p + Vector2(26, -5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SwarmPalette.INK)
 	_pending_shocks = still
+
+
+# Inside the clipping control: the shock wave and the probe.
+func _draw_marks() -> void:
+	var o := _marks
 	# Shock wave after it fired.
-	var since := tick - _sim.last_shock_tick
+	var since := _sim.tick - _sim.last_shock_tick
 	if since >= 0 and since < 24:
 		var f := (float(since) + _alpha) / 24.0
 		var r := SwarmSim.SHOCK_RADIUS * (0.25 + 0.75 * sqrt(f))

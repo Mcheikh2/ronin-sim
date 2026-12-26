@@ -125,3 +125,86 @@ func test_restore_rejects_unknown_event_state() -> void:
 	var q := RoninEventQueue.new()
 	check_eq(q.read_from(RoninSnapshot.from_bytes(w.finish()), "q."), ERR_INVALID_DATA, "state 3 in the heap is rejected")
 	check_eq(q.size(), 0, "the queue is left empty")
+
+
+# Wave 3: read_from checked that every slot was in the heap or the free list once, but not the heap's
+# order, so a buffer with a valid checksum and its heap out of order was restored and then popped its events
+# in the wrong order.
+func test_restore_rejects_a_heap_out_of_order() -> void:
+	var q := RoninEventQueue.new()
+	for i in 6:
+		q.schedule(10 + i, 1, i)
+	var w := RoninSnapshotWriter.new()
+	q.write_to(w, "ev.")
+	var snap := RoninSnapshot.from_bytes(w.finish())
+	var ok := RoninEventQueue.new()
+	check_eq(ok.read_from(_rewritten(snap, snap.get_i32(&"ev.heap"), snap.get_int(&"ev.seq")), "ev."), OK, "the same sections load (control)")
+	var reversed := snap.get_i32(&"ev.heap")
+	reversed.reverse()
+	var q2 := RoninEventQueue.new()
+	check_eq(q2.read_from(_rewritten(snap, reversed, snap.get_int(&"ev.seq")), "ev."), ERR_INVALID_DATA, "a heap out of order is rejected")
+	check(q2.is_empty(), "and the queue is left as it was")
+	var q3 := RoninEventQueue.new()
+	check_eq(q3.read_from(_rewritten(snap, snap.get_i32(&"ev.heap"), 3), "ev."), ERR_INVALID_DATA,
+		"an insertion counter below a queued event's is rejected")
+
+
+## The queue sections of [param snap] written again, with another heap and insertion counter.
+func _rewritten(snap: RoninSnapshot, heap: PackedInt32Array, seq: int) -> RoninSnapshot:
+	var w := RoninSnapshotWriter.new()
+	w.put_int(&"ev.seq", seq)
+	w.put_int(&"ev.pending", snap.get_int(&"ev.pending"))
+	w.put_int(&"ev.popped", snap.get_int(&"ev.popped"))
+	w.put_i64(&"ev.t", snap.get_i64(&"ev.t"))
+	w.put_i32(&"ev.p", snap.get_i32(&"ev.p"))
+	w.put_i64(&"ev.s", snap.get_i64(&"ev.s"))
+	w.put_i32(&"ev.k", snap.get_i32(&"ev.k"))
+	w.put_i64(&"ev.tg", snap.get_i64(&"ev.tg"))
+	w.put_i64(&"ev.a", snap.get_i64(&"ev.a"))
+	w.put_f64(&"ev.b", snap.get_f64(&"ev.b"))
+	w.put_i32(&"ev.gen", snap.get_i32(&"ev.gen"))
+	w.put_bytes(&"ev.state", snap.get_bytes(&"ev.state"))
+	w.put_i32(&"ev.heap", heap)
+	w.put_i32(&"ev.free", snap.get_i32(&"ev.free"))
+	return RoninSnapshot.from_bytes(w.finish())
+
+
+# Wave 3 (continuation): a queue saved without its insertion counter section restored, as in 0.1.0, with the
+# counter at 0 when no event was queued; the first draft of the heap check read the missing counter as -1
+# and restored that. With queued events a missing counter is rejected (every queued event's seq is >= 0).
+func test_restore_without_the_counter_section() -> void:
+	var empty := RoninEventQueue.new()
+	var w := RoninSnapshotWriter.new()
+	empty.write_to(w, "ev.")
+	var q := RoninEventQueue.new()
+	check_eq(q.read_from(_without_counter(RoninSnapshot.from_bytes(w.finish())), "ev."), OK, "an empty queue loads without its counter")
+	var again := RoninSnapshotWriter.new()
+	q.write_to(again, "ev.")
+	check_eq(RoninSnapshot.from_bytes(again.finish()).get_int(&"ev.seq", -99), 0, "the counter is 0, as in 0.1.0")
+	var full := RoninEventQueue.new()
+	full.schedule(4, 0, 1)
+	full.schedule(9, 0, 2)
+	var w2 := RoninSnapshotWriter.new()
+	full.write_to(w2, "ev.")
+	var q2 := RoninEventQueue.new()
+	check_eq(q2.read_from(_without_counter(RoninSnapshot.from_bytes(w2.finish())), "ev."), ERR_INVALID_DATA,
+		"queued events without the counter are rejected")
+
+
+## Every queue section of [param snap] except the insertion counter "ev.seq".
+func _without_counter(snap: RoninSnapshot) -> RoninSnapshot:
+	var w := RoninSnapshotWriter.new()
+	w.put_int(&"ev.pending", snap.get_int(&"ev.pending"))
+	w.put_int(&"ev.popped", snap.get_int(&"ev.popped"))
+	w.put_i64(&"ev.t", snap.get_i64(&"ev.t"))
+	w.put_i32(&"ev.p", snap.get_i32(&"ev.p"))
+	w.put_i64(&"ev.s", snap.get_i64(&"ev.s"))
+	w.put_i32(&"ev.k", snap.get_i32(&"ev.k"))
+	w.put_i64(&"ev.tg", snap.get_i64(&"ev.tg"))
+	w.put_i64(&"ev.a", snap.get_i64(&"ev.a"))
+	w.put_f64(&"ev.b", snap.get_f64(&"ev.b"))
+	w.put_i32(&"ev.gen", snap.get_i32(&"ev.gen"))
+	w.put_bytes(&"ev.state", snap.get_bytes(&"ev.state"))
+	w.put_i32(&"ev.heap", snap.get_i32(&"ev.heap"))
+	w.put_i32(&"ev.free", snap.get_i32(&"ev.free"))
+	return RoninSnapshot.from_bytes(w.finish())

@@ -60,11 +60,11 @@ frame. The last image is a terminal capture of the test run. See
 | ![Probe with k-nearest lines](docs/screenshots/02-probe-knn.png) | ![Two shock waves scheduled through the event queue](docs/screenshots/03-shock-events.png) |
 | **Probe.** The mouse is a probe. The grid answers a radius query and a k-nearest query around it every tick, and the probe pushes agents away. | **Events.** Each click schedules a shock wave 9 ticks ahead in the event queue. One wave has fired (right); the other is still queued, and its marker counts down (`SHOCK T-7`). |
 | ![Replay verified](docs/screenshots/04-replay-match.png) | ![Desync located](docs/screenshots/05-desync-located.png) |
-| **Replay.** V re-simulates the recording from its start snapshot, a slice per frame: 438 of 438 per-tick checksums matched. | **Desync.** X arms a 0.001 nudge of one agent's velocity in the middle of the recording. The check stops at that tick (266) and names the `agents.vel` section. |
+| **Replay.** V re-simulates the recording from its start snapshot, a slice per frame: 441 of 441 per-tick checksums matched. | **Desync.** X arms a 0.001 nudge of one agent's velocity in the middle of the recording. The check stops at the first tick that differs (272) and names the sections, here `agents.pos` and `agents.vel`. |
 | ![Density contours](docs/screenshots/06-density-contours.png) | ![40,000 agents](docs/screenshots/07-stress-40k.png) |
-| **Density.** With the dots hidden, the heat layer shows the smoothed density the agents steer by, as filled contours on a log scale. | **40,000 agents.** About 14.6 ms per tick, mostly the grid rebuild. The clock still holds 0.98x real time at 136 frames per second. |
-| ![Snapshot restored](docs/screenshots/08-snapshot-restored.png) | ![Headless test run](docs/screenshots/09-tests-termshot.png) |
-| **Snapshot.** F9 restored the tick-376 snapshot (313 KB) in 3.5 ms. The demo is back from 40,000 to 10,000 agents, and the recording restarts there. | **Tests.** The headless suite at release: 63 tests, exit code 0. The review added five regression tests, so it now has 68 ([capture](docs/screenshots/review-tests-termshot.png)). |
+| **Density.** With the dots hidden, the heat layer shows the smoothed density the agents steer by, as filled contours on a log scale. | **40,000 agents.** About 15.1 ms per tick, mostly the grid rebuild. The clock still holds 0.98x real time at 121 frames per second. |
+| ![Snapshot restored](docs/screenshots/08-snapshot-restored.png) | ![Headless test run](docs/screenshots/13-tests-wave3-termshot.png) |
+| **Snapshot.** F9 restored the tick-378 snapshot (313 KB) in 3.5 ms. The demo is back from 40,000 to 10,000 agents, the recording restarts there, and the previous verdict is cleared. | **Tests.** The headless suite of 0.2.0: 83 tests, exit code 0 (63 at the first release, 68 after the review; [first capture](docs/screenshots/09-tests-termshot.png)). |
 
 ## Install
 
@@ -239,16 +239,18 @@ against 2.81 ms when all of them teleported. Radius queries on the rebuilt grid 
   deterministic on the build tested, but it is C++ arithmetic compiled per platform; see
   [docs/DETERMINISM.md](docs/DETERMINISM.md).
 * **The capture tour's input timing varies from run to run.** The tick on which the desync shows up in the
-  screenshots differs between capture runs (266 in the current set). Each run still locates its own injected
+  screenshots differs between capture runs (272 in the current set). Each run still locates its own injected
   desync exactly.
-* **The API is new (0.1.0)** and has not been used by a shipped game yet.
+* **The API is young (0.2.0).** Two RONIN games carry copies of 0.1.0 (Kingdoms, Beyond Earth); none has
+  shipped yet.
 
 ## Which RONIN games could use it
 
-[docs/ADOPTION.md](docs/ADOPTION.md) maps hand-written code in the five RONIN games to the class that could
-replace it. Two examples: ronin-genesis keeps a separate accumulator with a CPU budget, a free-slot
-struct-of-arrays, linear nearest-neighbour scans, and a SHA-256 checksum of the whole world. ronin-agent-arena
-folds a hash of every tick into one final checksum, so a failed replay cannot say where it went wrong.
+[docs/ADOPTION.md](docs/ADOPTION.md) is the step-by-step guide for the seven RONIN games of wave 3: how to put the
+addon in a game, what 0.2.0 changes for the two games that carry 0.1.0, and per game which hand-written code
+a class can replace, which it must not (saves and replays that would stop matching), and why. Two examples: ronin-genesis
+can take `RoninClock` and `RoninGrid` without touching its saves, but must keep its engine RNG; ronin-agent-arena
+must keep its own RNG and match checksum, because every stored replay proves itself by them.
 
 ## Repository layout
 

@@ -1,6 +1,6 @@
 # Ronin Sim (addon folder)
 
-A deterministic, data-oriented simulation toolkit for Godot 4.5 in plain GDScript. Version 0.1.0, MIT
+A deterministic, data-oriented simulation toolkit for Godot 4.5 in plain GDScript. Version 0.2.0, MIT
 licence (see `LICENSE.md` in this folder).
 
 Copy this folder to `res://addons/ronin_sim/` in your project. There is nothing to enable: each script

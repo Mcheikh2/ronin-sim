@@ -138,3 +138,62 @@ func test_driver_without_methods_reports_error() -> void:
 	var report := replay.verify(RefCounted.new())
 	check(not report.ok, "not ok")
 	check(report.error.contains("replay_reset"), "error names the missing method: " + report.error)
+
+
+# Wave 3: these three checks were asserts. Release builds strip asserts: there inputs out of order were
+# recorded (and inputs_at could no longer find them), and checksums out of order or with the wrong number
+# of section digests made a replay that no longer loads or verifies. Now they are refused in every build.
+func test_out_of_order_recording_is_refused() -> void:
+	var r := RoninReplay.new()
+	r.begin(1, 0, 0, PackedByteArray(), PackedStringArray(["a", "b"]))
+	r.record_inputs(5, PackedInt32Array([1]))
+	expect_error("inputs for tick 3 recorded after tick 5")
+	r.record_inputs(3, PackedInt32Array([2]))
+	check_eq(r.input_tick_count(), 1, "the late inputs were not recorded")
+	check_eq(r.inputs_at(5), PackedInt32Array([1]), "tick 5 keeps its inputs")
+	r.record_checksum(5, 111, PackedInt64Array([1, 2]))
+	expect_error("checksum for tick 5 recorded after tick 5")
+	r.record_checksum(5, 222, PackedInt64Array([1, 2]))
+	expect_error("1 section digests for 2 section names")
+	r.record_checksum(6, 333, PackedInt64Array([1]))
+	check_eq(r.checksum_count(), 1, "only the first checksum was recorded")
+	check_eq(r.checksum_at(5), 111, "and it is the first one")
+	check(RoninReplay.from_bytes(r.to_bytes()) != null, "the replay still saves and loads")
+
+
+# Wave 3: from_bytes checked the sizes of a replay's arrays but not their order, so a buffer with a valid
+# checksum and ticks or offsets out of order loaded (and inputs_at returned slices of negative length).
+func test_crafted_replay_with_ticks_or_offsets_out_of_order_is_rejected() -> void:
+	var good := _crafted_replay(PackedInt64Array([2, 5]), PackedInt32Array([0, 1, 3]), PackedInt64Array([1, 2]))
+	check(RoninReplay.from_bytes(good) != null, "the well-formed buffer loads (control)")
+	check(RoninReplay.from_bytes(_crafted_replay(PackedInt64Array([5, 2]), PackedInt32Array([0, 1, 3]), PackedInt64Array([1, 2]))) == null,
+		"input ticks out of order are rejected")
+	check(RoninReplay.from_bytes(_crafted_replay(PackedInt64Array([2, 5]), PackedInt32Array([0, 3, 3]), PackedInt64Array([1, 2]))) != null,
+		"an empty input list (equal offsets) is allowed")
+	check(RoninReplay.from_bytes(_crafted_replay(PackedInt64Array([2, 5]), PackedInt32Array([0, 4, 3]), PackedInt64Array([1, 2]))) == null,
+		"offsets going back are rejected")
+	check(RoninReplay.from_bytes(_crafted_replay(PackedInt64Array([2, 5]), PackedInt32Array([1, 2, 3]), PackedInt64Array([1, 2]))) == null,
+		"offsets not starting at 0 are rejected")
+	check(RoninReplay.from_bytes(_crafted_replay(PackedInt64Array([2, 5]), PackedInt32Array([0, 1, 3]), PackedInt64Array([2, 2]))) == null,
+		"checksum ticks that do not increase are rejected")
+
+
+## A replay buffer written section by section, as RoninReplay.to_bytes does, with the given arrays (three
+## input values, no section names). The writer gives it a valid checksum.
+func _crafted_replay(in_ticks: PackedInt64Array, offsets: PackedInt32Array, sum_ticks: PackedInt64Array) -> PackedByteArray:
+	var w := RoninSnapshotWriter.new()
+	w.put_int(&"replay.format", RoninReplay.FORMAT)
+	w.put_int(&"replay.seed", 1)
+	w.put_int(&"replay.start_tick", 0)
+	w.put_int(&"replay.end_tick", 9)
+	w.put_bytes(&"replay.start_state", PackedByteArray())
+	w.put_string(&"replay.sections", "")
+	w.put_i64(&"replay.in_ticks", in_ticks)
+	w.put_i32(&"replay.in_offsets", offsets)
+	w.put_i32(&"replay.in_data", PackedInt32Array([7, 8, 9]))
+	w.put_i64(&"replay.sum_ticks", sum_ticks)
+	var sums := PackedInt64Array()
+	sums.resize(sum_ticks.size())
+	w.put_i64(&"replay.sums", sums)
+	w.put_i64(&"replay.section_sums", PackedInt64Array())
+	return w.finish(0, 9)

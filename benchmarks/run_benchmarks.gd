@@ -575,7 +575,11 @@ func _bench_column_access() -> void:
 	print("column access done")
 
 
+# Not in an exported build: there a write to res:// lands in the working folder (the repository, when run
+# from it) and would replace the committed results.
 func _write(path: String, text: String) -> void:
+	if OS.has_feature("template"):
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:

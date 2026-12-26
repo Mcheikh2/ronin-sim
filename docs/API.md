@@ -75,7 +75,7 @@ agents.despawn(id)                      # the last entity moves into the hole
 | Method | Returns | Description |
 |---|---|---|
 | `_init(initial_capacity: int = 64)` | | Create an empty table. |
-| `add_column(column_name: StringName, type: Type, default_value: Variant = null)` | | Add a column. Existing and future entities get `default_value`: a `Vector2` for VEC2, a number otherwise. Null means zero. |
+| `add_column(column_name: StringName, type: Type, default_value: Variant = null)` | | Add a column. Existing and future entities get `default_value`: a `Vector2` for VEC2, a number otherwise. Null means zero. A name that exists already is refused with an error and the call is ignored; the first column and its data stay (0.2.0; 0.1.0 used a debug-only assert). |
 | `has_column(column_name)` | `bool` | |
 | `column_names()` | `Array[StringName]` | In the order added. |
 | `column_type(column_name)` | `Type` | |
@@ -117,7 +117,7 @@ var n := grid.query_radius(Vector2(600, 424), 48.0, near)
 
 | Method | Returns | Description |
 |---|---|---|
-| `_init(bounds: Rect2, cell: float)` | | Create the grid. |
+| `_init(bounds: Rect2, cell: float)` | | Create the grid. Empty bounds or a cell size of 0 or less are reported with an error and replaced by one cell of size 1 at `bounds.position`: queries stay correct and scan every item (0.2.0). |
 | `cell_index(p: Vector2)` | `int` | Cell of a point, clamped to the grid. |
 | `rebuild(points: PackedVector2Array, n: int)` | | Bucket the first `n` points. O(n + cells). |
 | `query_radius(center, radius, out: PackedInt32Array)` | `int` | Indices with distance <= radius. `out` is cleared first and filled in cell order, ascending index within a cell. Returns the count. |
@@ -145,13 +145,13 @@ while the item lives, so use `RoninEntities.slot_of(id)`.
 
 | Method | Returns | Description |
 |---|---|---|
-| `_init(bounds: Rect2, cell: float, initial_items: int = 0)` | | Create the grid. |
+| `_init(bounds: Rect2, cell: float, initial_items: int = 0)` | | Create the grid. Empty bounds or a cell size of 0 or less: as in `RoninGrid`. |
 | `cell_index(p)` | `int` | |
 | `contains(item: int)` | `bool` | |
 | `insert(item: int, p: Vector2)` | | Add an item. Inserting a present item moves it. A negative item is refused with an error. |
 | `remove(item: int)` | | |
 | `move(item: int, p: Vector2)` | `bool` | Update a position. Returns true when the item changed cell. An item that is not in the grid (never inserted, or removed) is inserted, and true is returned. |
-| `update_all(points: PackedVector2Array, n: int)` | `int` | Move items `0..n-1` to `points[0..n-1]`, inserting missing ones. Returns how many changed cell. |
+| `update_all(points: PackedVector2Array, n: int)` | `int` | Move items `0..n-1` to `points[0..n-1]`, inserting missing ones, and remove items `n` and above (0.2.0; 0.1.0 left them in). Returns how many changed cell. |
 | `query_radius`, `count_radius`, `query_rect`, `query_knn`, `nearest` | | As in `RoninGrid`. Radius results come in cell order, most recently inserted first within a cell. k-nearest results are sorted exactly as `RoninGrid` sorts them. |
 | `cell_counts()` | `PackedInt32Array` | Items per cell. Live. |
 
@@ -176,7 +176,7 @@ The tests pin both.
 | `_init(seed_in: int = 0, stream: int = DEFAULT_STREAM)` | | Seed like `pcg32_srandom_r(seed, stream)`. |
 | `seed_with(seed_in, stream = DEFAULT_STREAM)` | | Reseed. |
 | `next_u32()` | `int` | Next output in [0, 2^32). |
-| `next_int(bound: int)` | `int` | Uniform in [0, bound) without modulo bias (rejection). `bound` in [1, 2^32]. |
+| `next_int(bound: int)` | `int` | Uniform in [0, bound) without modulo bias (rejection). A bound up to 2^32 takes one draw per try (the 0.1.0 sequences); a larger bound takes two draws per try (63 bits) and can return any value below it (0.2.0; 0.1.0 returned only values below 2^32). A bound of 1 or less returns 0. |
 | `range_int(lo, hi)` | `int` | Uniform in [lo, hi], both inclusive. |
 | `next_float()` | `float` | Uniform in [0, 1) from 32 bits. The values are exactly representable, so they are identical everywhere. |
 | `range_float(lo, hi)` | `float` | Uniform in [lo, hi). Rounding can still give exactly `hi` when the result is stored as a 32-bit float (a `Vector2`, a `PackedFloat32Array`) or when `lo` is large next to the span. |
@@ -211,11 +211,11 @@ var parts := h.section_digests()       # aligned with h.section_names()
 
 | Method | Returns | Description |
 |---|---|---|
-| `section(section_name: StringName)` | | Start a section. Data added before the first call goes to a section named `state`. |
+| `section(section_name: StringName)` | | Start a section. Data added before the first call goes to a section named `state`. After `digest()` it is refused with an error and ignored (0.2.0). |
 | `add_int(v: int)`, `add_float(v: float)` | | Scalars, 8 bytes each. |
 | `add_bytes(bytes: PackedByteArray)` | | Length first, then the bytes. |
 | `add_f32`, `add_f64`, `add_i32`, `add_i64`, `add_u8`, `add_vec2` `(a, count: int = -1)` | | The first `count` elements (all when `count < 0`) as raw bytes. |
-| `digest()` | `int` | Finish and return the 63-bit digest. Adding after this is not allowed. |
+| `digest()` | `int` | Finish and return the 63-bit digest. Later `add_*` and `section()` calls are refused with an error and ignored, so the digest and the section list stay final (0.2.0; 0.1.0 used a debug-only assert). |
 | `section_names()` | `PackedStringArray` | In the order opened. |
 | `section_digests()` | `PackedInt64Array` | One per section. |
 | `of_bytes(bytes)` (static) | `int` | The 63-bit MD5 prefix of a buffer. The snapshot header uses the same function. |
@@ -226,6 +226,9 @@ var parts := h.section_digests()       # aligned with h.section_names()
 ## RoninSnapshotWriter
 
 Builds a snapshot: named, typed sections in one `PackedByteArray` with a header. All numbers are little-endian.
+Section names are 1 to 65,535 UTF-8 bytes and unique within a snapshot: a duplicate, empty or longer name is
+refused with an error and that section is not written (0.2.0; in a release build 0.1.0 wrote it, and a
+duplicate made the whole snapshot unreadable).
 
 | Method | Description |
 |---|---|
@@ -298,7 +301,7 @@ while events.pop_due(tick):
 | `process_due(now, handler: Callable, limit = 1000000)` | `int` | Pop every due event and call `handler` with the queue for each. `limit` stops runaway handlers that keep scheduling for the same tick. |
 | `peek_tick()` | `int` | Tick of the earliest pending event, or -1. |
 | `size()`, `is_empty()`, `clear()` | | Pending count excludes cancelled events. |
-| `write_to(w, prefix)` / `read_from(snap, prefix) -> Error` | | Save and restore everything, including the insertion counter and slot generations, so order and handles survive. Inconsistent data, such as an unknown slot state, returns `ERR_INVALID_DATA`. |
+| `write_to(w, prefix)` / `read_from(snap, prefix) -> Error` | | Save and restore everything, including the insertion counter and slot generations, so order and handles survive. Inconsistent data returns `ERR_INVALID_DATA` and leaves the queue as it was: an unknown slot state, a heap out of order, or an insertion counter not above every queued event's (the last two since 0.2.0). |
 | `hash_into(h: RoninStateHash, section_name: StringName)` | | Hash the whole queue as one section. |
 
 ---
@@ -329,12 +332,12 @@ func replay_section_digests() -> PackedInt64Array                     # needed w
 | Method | Returns | Description |
 |---|---|---|
 | `begin(seed_in, schema_in = 0, start_tick_in = 0, start_state_in = [], sections = [])` | | Start a recording. |
-| `record_inputs(tick, inputs)` | | Inputs applied by the step from `tick`. Empty arrays are skipped. A second call for the same tick appends; ticks must not go backwards. |
-| `record_checksum(tick, digest, sections: PackedInt64Array = [])` | | Checksum of the state at `tick`, after the step that produced it. Ticks must increase, and `sections` must hold one digest per name given to `begin` (none when `begin` got no names). Both rules are checked by `assert`, so only in debug builds. |
+| `record_inputs(tick, inputs)` | | Inputs applied by the step from `tick`. Empty arrays are skipped. A second call for the same tick appends. A tick before the last recorded one is refused with an error and ignored (0.2.0). |
+| `record_checksum(tick, digest, sections: PackedInt64Array = [])` | | Checksum of the state at `tick`, after the step that produced it. Ticks must increase, and `sections` must hold one digest per name given to `begin` (none when `begin` got no names). A tick that does not increase, or a digest count that differs from the names, is refused with an error and nothing is recorded (0.2.0; 0.1.0 checked both with a debug-only assert). |
 | `inputs_at(tick)` | `PackedInt32Array` | Empty when none. |
 | `input_tick_count()`, `checksum_count()` | `int` | |
 | `checksum_at(tick)` | `int` | -1 when that tick has no checksum. |
-| `to_bytes()` / `from_bytes(bytes)` (static) | | Serialise as a snapshot buffer, which carries its own checksum. `from_bytes` returns `null` for damaged or inconsistent bytes. |
+| `to_bytes()` / `from_bytes(bytes)` (static) | | Serialise as a snapshot buffer, which carries its own checksum. `from_bytes` returns `null` for damaged or inconsistent bytes, including (since 0.2.0) input offsets that do not start at 0 or go back and input or checksum ticks that do not increase. |
 | `verify(driver: Object)` | `RoninReplayReport` | Re-simulate the whole replay and compare every checksum. |
 | `verifier(driver: Object)` | `RoninReplayVerifier` | An incremental verifier, for spreading the work over frames. |
 

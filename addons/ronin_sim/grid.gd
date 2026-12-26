@@ -34,7 +34,11 @@ var _best_i: PackedInt32Array = PackedInt32Array()
 
 
 func _init(bounds: Rect2, cell: float) -> void:
-	assert(cell > 0.0 and bounds.size.x > 0.0 and bounds.size.y > 0.0, "RoninGrid: empty bounds or cell")
+	# Until 0.2.0 an assert, which release builds strip: there a zero cell made every index infinite.
+	if not (cell > 0.0 and bounds.size.x > 0.0 and bounds.size.y > 0.0):
+		push_error("RoninGrid: empty bounds or cell (bounds %s, cell %s); using one cell, so queries stay correct but scan every item" % [bounds, cell])
+		bounds = Rect2(bounds.position, Vector2.ONE)
+		cell = 1.0
 	origin = bounds.position
 	cell_size = cell
 	_inv_cell = 1.0 / cell

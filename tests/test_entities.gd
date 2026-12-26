@@ -179,3 +179,16 @@ func test_clear_empties_and_keeps_stale_ids() -> void:
 	for id in ids:
 		any_alive = any_alive or e.is_alive(id)
 	check(not any_alive, "old ids are stale after clear")
+
+
+# Wave 3: add_column on a name in use was an assert. Release builds strip asserts, and there the column was
+# replaced by a fresh one: every entity's value was lost. Now it is refused in every build.
+func test_add_column_twice_is_refused_and_keeps_the_data() -> void:
+	var e := _make()
+	e.spawn_many(3)
+	e.i32(&"hp")[1] = 77
+	expect_error("column 'hp' exists")
+	e.add_column(&"hp", RoninEntities.Type.F32, 5.0)
+	check_eq(e.column_type(&"hp"), RoninEntities.Type.I32, "the column keeps its type")
+	check_eq(e.i32(&"hp")[1], 77, "and its values")
+	check_eq(e.column_names().size(), 4, "no second column")

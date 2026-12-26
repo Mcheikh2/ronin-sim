@@ -31,6 +31,9 @@ var _final := -1
 
 ## Start a new section. Data added before the first call goes to a section named "state".
 func section(section_name: StringName) -> void:
+	if _final >= 0:
+		push_error("RoninStateHash: section '%s' opened after digest(); ignored (the digest is final)" % section_name)
+		return
 	_close_section()
 	_names.append(String(section_name))
 	_ctx = HashingContext.new()
@@ -39,18 +42,21 @@ func section(section_name: StringName) -> void:
 
 
 func add_int(v: int) -> void:
-	_ensure_open()
+	if not _ensure_open():
+		return
 	_scalars.put_64(v)
 
 
 func add_float(v: float) -> void:
-	_ensure_open()
+	if not _ensure_open():
+		return
 	_scalars.put_double(v)
 
 
 ## Hash a byte buffer. Its length is hashed first, so [1, 2] + [] and [1] + [2] differ.
 func add_bytes(bytes: PackedByteArray) -> void:
-	_ensure_open()
+	if not _ensure_open():
+		return
 	_scalars.put_64(bytes.size())
 	_flush_scalars()
 	if not bytes.is_empty():
@@ -82,7 +88,7 @@ func add_vec2(a: PackedVector2Array, count: int = -1) -> void:
 	add_bytes((a if count < 0 or count >= a.size() else a.slice(0, count)).to_byte_array())
 
 
-## Finish and return the combined 63-bit digest. Further adds are not allowed.
+## Finish and return the combined 63-bit digest. Later adds and sections are refused with an error.
 func digest() -> int:
 	if _final >= 0:
 		return _final
@@ -125,10 +131,15 @@ static func _first_63_bits(md5: PackedByteArray) -> int:
 	return md5.decode_s64(0) & MASK63
 
 
-func _ensure_open() -> void:
-	assert(_final < 0, "RoninStateHash: add after digest()")
+# Until 0.2.0 an assert, stripped in release builds: there an add after digest() opened a section the
+# digest never included, so section_names() and section_digests() no longer matched.
+func _ensure_open() -> bool:
+	if _final >= 0:
+		push_error("RoninStateHash: add after digest(); ignored (the digest is final)")
+		return false
 	if not _open:
 		section(&"state")
+	return true
 
 
 func _flush_scalars() -> void:

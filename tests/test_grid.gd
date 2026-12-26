@@ -254,3 +254,64 @@ func test_linked_grid_move_of_absent_item_inserts_it() -> void:
 		g.query_rect(BOUNDS, out)
 		check_eq(_sorted(out), PackedInt32Array([0, 1, 3, 4, 9]), "a whole-field query finds exactly the inserted items")
 		check_eq(g.nearest(Vector2(52, 52)), 3, "the moved-in item is found where it was put")
+
+
+# Wave 3: empty bounds or a zero cell were an assert; release builds strip it, and a zero cell made every
+# cell index infinite. Now both grids say so and fall back to one cell, where queries stay exact.
+func test_grids_with_empty_bounds_or_cell_fall_back_to_one_cell() -> void:
+	var pts := _points(200, 31, 40.0)
+	expect_error("RoninGrid: empty bounds or cell")
+	var g := RoninGrid.new(BOUNDS, 0.0)
+	g.rebuild(pts, pts.size())
+	expect_error("RoninLinkedGrid: empty bounds or cell")
+	var lg := RoninLinkedGrid.new(Rect2(10, 10, 0, 0), 16.0)
+	lg.update_all(pts, pts.size())
+	check_eq(Vector2i(g.cols, g.rows), Vector2i(1, 1), "RoninGrid: one cell")
+	check_eq(Vector2i(lg.cols, lg.rows), Vector2i(1, 1), "RoninLinkedGrid: one cell")
+	var out := PackedInt32Array()
+	for c: Vector2 in [Vector2(50, 50), Vector2(390, 10), Vector2(-30, 320)]:
+		var want := _brute_radius(pts, pts.size(), c, 60.0)
+		g.query_radius(c, 60.0, out)
+		check_eq(_sorted(out), want, "RoninGrid radius query at %s" % c)
+		lg.query_radius(c, 60.0, out)
+		check_eq(_sorted(out), want, "RoninLinkedGrid radius query at %s" % c)
+		check_eq(lg.count_radius(c, 60.0), want.size(), "RoninLinkedGrid count at %s" % c)
+
+
+# Wave 3: update_all(points, n) moved items 0..n-1 but left items n and above in the grid, so after the
+# entity table shrank the dead entities were still found by queries.
+func test_linked_grid_update_all_drops_items_past_n() -> void:
+	var pts := _points(300, 32, 0.0)
+	var lg := RoninLinkedGrid.new(BOUNDS, 25.0)
+	lg.update_all(pts, 300)
+	lg.update_all(pts, 120)
+	check_eq(lg.item_count, 120, "items 120..299 are gone")
+	check(not lg.contains(120) and not lg.contains(299) and lg.contains(119), "contains() agrees")
+	var out := PackedInt32Array()
+	lg.query_radius(Vector2(200, 150), 1000.0, out)
+	check_eq(out.size(), 120, "a query over everything finds 120 items")
+	var g := RoninGrid.new(BOUNDS, 25.0)
+	g.rebuild(pts, 120)
+	var want := PackedInt32Array()
+	for c: Vector2 in [Vector2(40, 40), Vector2(200, 150), Vector2(380, 290)]:
+		g.query_radius(c, 70.0, want)
+		lg.query_radius(c, 70.0, out)
+		check_eq(_sorted(out), _sorted(want), "same answer as RoninGrid.rebuild(points, 120) at %s" % c)
+	check(_linked_lists_are_sound(lg), "cell lists stay sound")
+	lg.update_all(pts, 300)
+	check_eq(lg.item_count, 300, "growing again re-inserts them")
+
+
+func test_linked_grid_count_radius_matches_query_radius() -> void:
+	var pts := _points(500, 33, 30.0)
+	var lg := RoninLinkedGrid.new(BOUNDS, 20.0)
+	lg.update_all(pts, pts.size())
+	var rng := RoninRng.new(5)
+	var out := PackedInt32Array()
+	var differ := 0
+	for k in 200:
+		var c := Vector2(rng.range_float(-20, 420), rng.range_float(-20, 320))
+		var r := rng.range_float(0.0, 90.0)
+		if lg.count_radius(c, r) != lg.query_radius(c, r, out):
+			differ += 1
+	check_eq(differ, 0, "count_radius differs from query_radius")

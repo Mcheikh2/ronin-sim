@@ -77,6 +77,12 @@ func run(main: Node2D) -> void:
 	await _wait_ticks(30)
 	await RoninCapture.shot("08-snapshot-restored")
 	_log("08")
+
+	# Wave 3: the probe near the right edge. Its ring and lines stop at the field's frame.
+	await _probe_to(Vector2(SwarmSim.WORLD.size.x - 30.0, SwarmSim.WORLD.size.y * 0.5))
+	await _wait_ticks(8)
+	await RoninCapture.shot("12-probe-at-edge")
+	_log("12")
 	RoninCapture.finish()
 
 

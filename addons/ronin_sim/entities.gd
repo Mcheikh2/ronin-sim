@@ -49,9 +49,13 @@ func _init(initial_capacity: int = 64) -> void:
 
 
 ## Add a component column. Existing entities get [param default_value]; so do new ones.
-## For VEC2 the default is a Vector2, for the others a number.
+## For VEC2 the default is a Vector2, for the others a number. A name already in use is refused with an
+## error and the existing column keeps its data (until 0.2.0 an assert, which release builds strip: there
+## the column was replaced and its data lost).
 func add_column(column_name: StringName, type: Type, default_value: Variant = null) -> void:
-	assert(not _cols.has(column_name), "RoninEntities: column '%s' exists" % column_name)
+	if _cols.has(column_name):
+		push_error("RoninEntities: column '%s' exists; add_column ignored (its data is kept)" % column_name)
+		return
 	var col: Variant
 	var def: Variant
 	match type:

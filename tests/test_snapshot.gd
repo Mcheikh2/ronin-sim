@@ -109,3 +109,23 @@ func test_file_round_trip() -> void:
 	check_eq(RoninSnapshot.read_file(path), bytes, "read back the same bytes")
 	DirAccess.remove_absolute(path)
 	check_eq(RoninSnapshot.read_file(path).size(), 0, "missing file reads empty")
+
+
+# Wave 3: a duplicate section name and an empty or over-long name were asserts. Release builds strip them:
+# there the duplicate was written (and the reader rejected the whole buffer) and a name past 65,535 bytes
+# corrupted it. Now they are refused and the rest of the snapshot is written.
+func test_duplicate_or_bad_section_names_are_refused() -> void:
+	var w := RoninSnapshotWriter.new()
+	w.put_int(&"tick", 7)
+	expect_error("duplicate section 'tick'")
+	w.put_int(&"tick", 8)
+	expect_error("a section name must be 1 to 65535 UTF-8 bytes (got 0)")
+	w.put_int(&"", 1)
+	expect_error("(got 65536)")
+	w.put_int(StringName("n".repeat(65536)), 1)
+	w.put_f32(&"x", PackedFloat32Array([1.5]))
+	check_eq(w.section_count(), 2, "only the two good sections were written")
+	var snap := RoninSnapshot.from_bytes(w.finish())
+	check_eq(snap.error, OK, "the snapshot is valid")
+	check_eq(snap.get_int(&"tick"), 7, "the first 'tick' is kept")
+	check_eq(snap.get_f32(&"x"), PackedFloat32Array([1.5]), "a section after the refused ones is there")

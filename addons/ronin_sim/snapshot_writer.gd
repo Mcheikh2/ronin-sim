@@ -95,12 +95,20 @@ func finish(schema: int = 0, tick: int = 0) -> PackedByteArray:
 	return out
 
 
+# A second section with a name already written, or an empty name or one longer than 65,535 UTF-8 bytes,
+# is refused with an error and not written. Until 0.2.0 these were asserts, which release builds strip:
+# there a duplicate was written (the reader kept only one of the two) and a name past 65,535 bytes
+# corrupted the buffer.
 func _section(section_name: StringName, type: int, count: int, bytes: PackedByteArray) -> void:
 	var key := String(section_name)
-	assert(not _names.has(key), "RoninSnapshotWriter: duplicate section '%s'" % key)
-	_names[key] = true
+	if _names.has(key):
+		push_error("RoninSnapshotWriter: duplicate section '%s'; the second one is not written" % key)
+		return
 	var name_bytes := key.to_utf8_buffer()
-	assert(name_bytes.size() > 0 and name_bytes.size() <= 0xFFFF, "RoninSnapshotWriter: bad section name")
+	if name_bytes.is_empty() or name_bytes.size() > 0xFFFF:
+		push_error("RoninSnapshotWriter: a section name must be 1 to 65535 UTF-8 bytes (got %d); not written" % name_bytes.size())
+		return
+	_names[key] = true
 	_body.put_u16(name_bytes.size())
 	_body.put_data(name_bytes)
 	_body.put_u8(type)

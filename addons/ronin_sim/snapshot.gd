@@ -240,10 +240,16 @@ func _parse(bytes: PackedByteArray) -> void:
 		_fail(ERR_FILE_EOF if HEADER_SIZE + payload_size > bytes.size() else ERR_FILE_CORRUPT,
 			"payload size %d does not match buffer of %d bytes" % [payload_size, bytes.size()])
 		return
+	# One copy of the payload, kept by the snapshot (so later changes to the caller's buffer do not reach
+	# it); the checksum is computed over the header bytes and that copy in two steps. Until 0.2.0 the payload
+	# was copied a second time, behind the 28 header bytes, only to be hashed.
 	_payload = bytes.slice(HEADER_SIZE)
-	var covered := bytes.slice(0, 28)
-	covered.append_array(_payload)
-	if RoninStateHash.of_bytes(covered) != checksum:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(bytes.slice(0, 28))
+	if not _payload.is_empty():
+		ctx.update(_payload)
+	if (ctx.finish().decode_s64(0) & RoninStateHash.MASK63) != checksum:
 		_fail(ERR_FILE_CORRUPT, "checksum mismatch: snapshot is damaged")
 		return
 	var pos := 0

@@ -15,6 +15,7 @@ const SUITES: PackedStringArray = [
 	"res://tests/test_events.gd",
 	"res://tests/test_replay.gd",
 	"res://tests/test_swarm_sim.gd",
+	"res://tests/test_demo.gd",
 ]
 
 
@@ -32,7 +33,41 @@ class ErrorCatcher extends Logger:
 		pass
 
 
-func _initialize() -> void:
+## The errors not declared with expect_error, plus one line for each declared error that did not come.
+## Each error takes the first declared fragment it contains that is still unmatched.
+static func _unexpected(errors: PackedStringArray, expected: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	var matched := PackedByteArray()
+	matched.resize(expected.size())
+	for e in errors:
+		var hit := -1
+		for k in expected.size():
+			if matched[k] == 0 and e.contains(expected[k]):
+				hit = k
+				break
+		if hit < 0:
+			out.append(e)
+		else:
+			matched[hit] = 1
+	for k in expected.size():
+		if matched[k] == 0:
+			out.append("expected an error containing \"%s\", none came" % expected[k])
+	return out
+
+
+var _started: bool = false
+
+
+# The suites run on the first frame rather than in _initialize(): only then is the root window inside the
+# tree, so the demo tests (tests/test_demo.gd, wave 3) can add scenes to it and get their _ready().
+func _process(_delta: float) -> bool:
+	if not _started:
+		_started = true
+		_run_all()
+	return false
+
+
+func _run_all() -> void:
 	var catcher := ErrorCatcher.new()
 	OS.add_logger(catcher)
 	var lines := PackedStringArray()
@@ -56,12 +91,13 @@ func _initialize() -> void:
 		names.sort()
 		for test_name in names:
 			suite.set("failures", PackedStringArray())
+			suite.set("expected_errors", PackedStringArray())
 			catcher.messages = PackedStringArray()
 			var t0 := Time.get_ticks_usec()
 			suite.call(test_name)
 			var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 			var problems: PackedStringArray = suite.get("failures")
-			problems.append_array(catcher.messages)
+			problems.append_array(_unexpected(catcher.messages, suite.get("expected_errors")))
 			if problems.is_empty():
 				passed += 1
 				lines.append("PASS  %s::%s  (%.1f ms)" % [suite_name, test_name, ms])
@@ -76,8 +112,11 @@ func _initialize() -> void:
 	lines.append("%d passed, %d failed, 0 skipped in %.0f ms" % [passed, failed, total_ms])
 	var report := "\n".join(lines) + "\n"
 	print(report)
-	var f := FileAccess.open("res://tests/last-run.txt", FileAccess.WRITE)
-	if f != null:
-		f.store_string(report)
-		f.close()
+	# Not in an exported build: there a write to res:// lands in the working folder (the repository, when run
+	# from it) and would replace the committed report.
+	if not OS.has_feature("template"):
+		var f := FileAccess.open("res://tests/last-run.txt", FileAccess.WRITE)
+		if f != null:
+			f.store_string(report)
+			f.close()
 	quit(1 if failed > 0 else 0)

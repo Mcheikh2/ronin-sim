@@ -5,6 +5,10 @@ Ronin Sim's own code, in `addons/ronin_sim/`, `demo/`, `examples/`, `tests/` and
 else that the repository bundles, needs or builds on. Licences were read from each component's own metadata
 on 2026-12-25.
 
+The addon folder carries its own licence (`addons/ronin_sim/LICENSE.md`, the same MIT text as `LICENSE`) and,
+since 0.2.0, its own notices file (`addons/ronin_sim/THIRD_PARTY_NOTICES.md`), so a game that copies only that
+folder keeps both.
+
 ## Bundled
 
 ### JetBrains Mono (font, demo only)

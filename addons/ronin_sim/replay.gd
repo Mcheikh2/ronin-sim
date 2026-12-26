@@ -63,12 +63,16 @@ func begin(seed_in: int, schema_in: int = 0, start_tick_in: int = 0, start_state
 
 
 ## Record the inputs applied by the step from [param tick] to tick + 1. Ticks must not go backwards;
-## a second call for the same tick appends.
+## a second call for the same tick appends. Inputs for an earlier tick than the last recorded one are
+## refused with an error and not recorded (until 0.2.0 an assert, which release builds strip: there they
+## were recorded out of order and [method inputs_at] could no longer find them).
 func record_inputs(tick: int, inputs: PackedInt32Array) -> void:
 	if inputs.is_empty():
 		return
 	var n := _in_ticks.size()
-	assert(n == 0 or tick >= _in_ticks[n - 1], "RoninReplay: inputs recorded out of order")
+	if n > 0 and tick < _in_ticks[n - 1]:
+		push_error("RoninReplay: inputs for tick %d recorded after tick %d; refused (ticks must not go backwards)" % [tick, _in_ticks[n - 1]])
+		return
 	if n > 0 and _in_ticks[n - 1] == tick:
 		_in_data.append_array(inputs)
 		_in_offsets[n] = _in_data.size()
@@ -78,10 +82,16 @@ func record_inputs(tick: int, inputs: PackedInt32Array) -> void:
 	_in_offsets.append(_in_data.size())
 
 
-## Record the checksum of the state at [param tick] (after the step that produced it).
+## Record the checksum of the state at [param tick] (after the step that produced it). Ticks must
+## increase, and [param sections] must hold one digest per name given to [method begin]; otherwise the
+## checksum is refused with an error and not recorded (until 0.2.0 asserts, stripped in release builds).
 func record_checksum(tick: int, digest: int, sections: PackedInt64Array = PackedInt64Array()) -> void:
-	assert(_sum_ticks.is_empty() or tick > _sum_ticks[_sum_ticks.size() - 1], "RoninReplay: checksums out of order")
-	assert(sections.size() == section_names.size(), "RoninReplay: section digest count does not match")
+	if not _sum_ticks.is_empty() and tick <= _sum_ticks[_sum_ticks.size() - 1]:
+		push_error("RoninReplay: checksum for tick %d recorded after tick %d; refused (ticks must increase)" % [tick, _sum_ticks[_sum_ticks.size() - 1]])
+		return
+	if sections.size() != section_names.size():
+		push_error("RoninReplay: %d section digests for %d section names; checksum refused" % [sections.size(), section_names.size()])
+		return
 	_sum_ticks.append(tick)
 	_sums.append(digest)
 	_section_sums.append_array(sections)
@@ -153,6 +163,20 @@ static func from_bytes(bytes: PackedByteArray) -> RoninReplay:
 			or r._section_sums.size() != r._sums.size() * r.section_names.size() \
 			or (r._in_offsets.size() > 0 and r._in_offsets[r._in_offsets.size() - 1] != r._in_data.size()):
 		return null
+	# What record_inputs and record_checksum guarantee: offsets start at 0 and never go back, input and
+	# checksum ticks strictly increase. Until 0.2.0 a buffer with a valid checksum but out-of-order ticks or
+	# offsets was accepted (slices with a negative length, ticks bsearch could not find).
+	if r._in_offsets[0] != 0:
+		return null
+	for k in range(1, r._in_offsets.size()):
+		if r._in_offsets[k] < r._in_offsets[k - 1]:
+			return null
+	for k in range(1, r._in_ticks.size()):
+		if r._in_ticks[k] <= r._in_ticks[k - 1]:
+			return null
+	for k in range(1, r._sum_ticks.size()):
+		if r._sum_ticks[k] <= r._sum_ticks[k - 1]:
+			return null
 	return r
 
 

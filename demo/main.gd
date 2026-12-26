@@ -203,6 +203,9 @@ func _tick() -> void:
 
 func _start_recording() -> void:
 	replay.begin(SEED, SwarmSim.SCHEMA, sim.tick, sim.save(), SwarmSim.HASH_SECTIONS)
+	# A verdict belongs to the recording it checked: after F9 or a rollover that one is gone, so the HUD
+	# goes back to idle. A check still running reports on the copy taken when V was pressed.
+	verify_report = null
 
 
 func _verify_step() -> void:
@@ -230,8 +233,8 @@ func _hud_data(delta: float) -> Dictionary:
 	if sim.probe_on:
 		probe_text = "%d in r %d · %d nearest · %.1f u" % [sim.probe_hits, int(SwarmSim.PROBE_RADIUS), view.knn_found, view.knn_nearest]
 	var next_tick := sim.events.peek_tick()
-	var events_text := "%d queued · next %s · %d shocks · %d gusts" % [sim.events.size(),
-		SwarmPalette.group(next_tick) if next_tick >= 0 else "-", sim.shocks, sim.gusts]
+	var events_text := "%d queued · next %s · %s · %s" % [sim.events.size(),
+		SwarmPalette.group(next_tick) if next_tick >= 0 else "-", count_text(sim.shocks, "shock"), count_text(sim.gusts, "gust")]
 	var hex := RoninStateHash.to_hex(_last_checksum)
 	var replay_text := "%s ticks from %s · %d with input" % [SwarmPalette.group(replay.checksum_count()),
 		SwarmPalette.group(replay.start_tick), replay.input_tick_count()]
@@ -272,3 +275,8 @@ func _hud_data(delta: float) -> Dictionary:
 		"verify_state": state, "verify_text": verify_text,
 		"verify_detail": verify_detail, "verify_progress": progress,
 	}
+
+
+## "1 shock", "2 shocks", "0 shocks": a count with its noun, singular only for one.
+static func count_text(n: int, noun: String) -> String:
+	return "%s %s" % [SwarmPalette.group(n), noun if n == 1 else noun + "s"]
